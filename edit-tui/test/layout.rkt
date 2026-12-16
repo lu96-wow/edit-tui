@@ -23,7 +23,7 @@
                        #:layout layout
                        #:layout-config default-layout-config
                        #:next-view-id 10
-                       #:next-panel-id 100))
+                       #:next-pane-id 100))
   (values engine ed state))
 
 ;;; 1. validate 否决：不创建 panel
@@ -37,7 +37,7 @@
                     #:fn veto))))
 
 (define-values (state1* _a1) (editor-split! ed1 state1 'right))
-(check-equal? (length (editor-visible-editor-panels state1*)) 1)
+(check-equal? (length (editor-visible-editor-panes state1*)) 1)
 (check-false (engine-view-object engine1 10))
 (check-equal? (state-plugin-state state1* 'layout-test) 1)
 
@@ -52,7 +52,7 @@
                     #:fn observe))))
 
 (define-values (state2* actions2) (editor-split! ed2 state2 'right))
-(check-equal? (length (editor-visible-editor-panels state2*)) 2)
+(check-equal? (length (editor-visible-editor-panes state2*)) 2)
 (check-false (editor-focus-view-id state2*))
 (check-false (engine-view-object engine2 10))
 (check-equal? (state-plugin-state state2* 'layout-test) 1)
@@ -60,10 +60,10 @@
 
 ;;; 3. 关闭焦点 panel 后，焦点落到兄弟 panel，而不是第一个 panel。
 (define-values (state-focus _a-focus) (editor-focus! ed2 state2* 'left))
-(check-equal? (editor-focus-panel-id state-focus) 'editor)
+(check-equal? (editor-focus-pane-id state-focus) 'editor)
 (define-values (state-closed _a-closed) (editor-close! ed2 state-focus))
-(check-equal? (length (editor-visible-editor-panels state-closed)) 1)
-(check-equal? (editor-focus-panel-id state-closed) 100)
+(check-equal? (length (editor-visible-editor-panes state-closed)) 1)
+(check-equal? (editor-focus-pane-id state-closed) 100)
 (check-false (editor-focus-view-id state-closed))
 
 (displayln "edit-tui/test/layout.rkt: ok")

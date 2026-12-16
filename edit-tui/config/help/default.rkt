@@ -43,9 +43,9 @@ edit 快捷键
   C-x c s          选中文本作为源，子字符串全局替换
 
 布局
-  C-w ←→↑↓         拆分当前 editor（新 panel 为空）
-  C-x ←→↑↓         焦点在 editor panel 间移动
-  C-w d            关闭当前 editor panel
+  C-w ←→↑↓         拆分当前 editor（新 pane 为空）
+  C-x ←→↑↓         焦点在 editor pane 间移动
+  C-w d            关闭当前 editor pane
   C-w c            进入 resize 模式
     ←→↑↓           变窄 / 变宽 / 变高 / 变矮
     C-b / Esc      退出 resize 模式
@@ -60,13 +60,14 @@ edit 快捷键
   M-0..M-9         切到编辑区 0..9
 
 面板 / 文档 / 双语
-  C-e              开关 error panel
-  M-E              清空 error panel
-  C-x d            显 / 隐 docs panel
+  C-e              开关 error pane
+  M-E              清空 error pane
+  C-x d            显 / 隐 docs pane
   M-d              查看光标处标识符文档
   C-d w            查询当前光标词的文档
   C-d ← / →        在文档队列中前 / 后切换
   C-d l            锁定 / 解锁当前文档
+  C-d f            查询当前括号内第一个词并锁定（光标离开括号自动解锁）
   M-l              双语：打开 / 聚焦 / 关闭当前 Racket buffer 的 mirror
   C-x t            手动全量翻译当前 bilingual pair
 
@@ -97,7 +98,7 @@ sidebar / 资源管理
   进入
     C-b              显示 / 隐藏 sidebar
     C-x b            切换 sidebar tab：filetree ↔ resources
-    C-x ← / →        焦点在相邻 panel 间移动；sidebar 在左侧时用 C-x ←
+    C-x ← / →        焦点在相邻 pane 间移动；sidebar 在左侧时用 C-x ←
     鼠标点 sidebar   直接聚焦
     ↑↓ Home End PgUp/PgDn
                      在资源面板内移动选中行
@@ -134,8 +135,8 @@ placement
   点 editor        放入
 
 鼠标
-  点 panel         聚焦 + 光标落点
+  点 pane         聚焦 + 光标落点
   拖接缝           resize
-  滚轮             滚动指针下 panel
+  滚轮             滚动指针下 pane
 HELP
   )

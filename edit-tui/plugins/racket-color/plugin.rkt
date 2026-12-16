@@ -11,7 +11,13 @@
 ;;; 非 Racket 文档完全不碰 face track，避免清掉 filetree / status 自己的 face。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/face.rkt"
+         "../../editor/api/layout.rkt"
          "../../lang/racket/api.rkt"
          "../../core/face/api.rkt")
 

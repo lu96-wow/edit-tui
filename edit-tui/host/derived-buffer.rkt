@@ -10,7 +10,7 @@
 ;;; 这里只做 host 生命周期，不写内容。
 
 (require "../core/layout/api.rkt"
-         (prefix-in p: "../core/panel/api.rkt")
+         (prefix-in p: "../core/pane/api.rkt")
          "../editor/host-api.rkt"
          "layout.rkt")
 
@@ -24,18 +24,21 @@
                                 #:source-doc-id [source-doc-id #f]
                                 #:edit-policy [edit-policy 'intent])
   (define engine (editor-engine ed))
-  (define did (state-next-view-id state))
-  (define vid did)
+  (define did (state-next-doc-id state))
+  (define vid (state-next-view-id state))
   (engine-create-derived-buffer! engine did name text
                                  #:owner owner
                                  #:source-doc-id source-doc-id
                                  #:edit-policy edit-policy)
   (engine-create-view! engine vid did)
-  (values (state-with-next-view-id state (add1 did)) did vid))
+  (values (state-with-next-view-id
+           (state-with-next-doc-id state (add1 did))
+           (add1 vid))
+          did vid))
 
-;; 多编辑区启用后，最后一个 editor panel 是 frame 里 area slot 的边界 leaf，
+;; 多编辑区启用后，最后一个 editor pane 是 frame 里 area slot 的边界 leaf，
 ;; 不能因为它的内容被 detach 就从 area 里删掉。
-(define (area-protects-last-panel? state area-id)
+(define (area-protects-last-pane? state area-id)
   (or (state-area-slot state)
       (not (equal? area-id (state-current-area state)))))
 
@@ -53,23 +56,23 @@
        (for/fold ([s state]) ([vid (in-list vids)])
          (editor-detach-view! s vid)))
      (engine-remove-doc! engine did)
-     ;; split 出来的 mirror panel 只含 mirror view；摘掉后若为空就删 panel。
+     ;; split 出来的 mirror pane 只含 mirror view；摘掉后若为空就删 pane。
      (define state**
        (for/fold ([s state*]) ([loc (in-list locations)] #:when loc)
          (define area-id (view-location-area-id loc))
-         (define panel-id (view-location-panel-id loc))
+         (define pane-id (view-location-pane-id loc))
          (define l (editor-layout-for-area s area-id))
-         (define panel (and l panel-id (layout-panel l panel-id)))
+         (define pane (and l pane-id (layout-pane l pane-id)))
          (cond
-           ;; 最后一个 editor panel 不能从 area 里删掉：它同时是 slot 的边界 leaf。
-           ;; 内容已经 detach，保留空 panel 即可。没有启用 area 的旧 state 保持
-           ;; 原来的“空 panel 就删”行为。
-           [(and (area-protects-last-panel? s area-id)
-                 (<= (editor-area-panel-count s area-id) 1))
+           ;; 最后一个 editor pane 不能从 area 里删掉：它同时是 slot 的边界 leaf。
+           ;; 内容已经 detach，保留空 pane 即可。没有启用 area 的旧 state 保持
+           ;; 原来的“空 pane 就删”行为。
+           [(and (area-protects-last-pane? s area-id)
+                 (<= (editor-area-pane-count s area-id) 1))
             s]
-           [(and panel (null? (p:panel-views panel)))
+           [(and pane (null? (p:pane-views pane)))
             (define-values (l* ok?)
-              (layout-panel-remove l panel-id #:config (state-layout-config s)))
+              (layout-pane-remove l pane-id #:config (state-layout-config s)))
             (if ok? (editor-with-area-layout s area-id l*) s)]
            [else s])))
      (values state** '())]))

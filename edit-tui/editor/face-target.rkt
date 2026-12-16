@@ -8,9 +8,7 @@
 ;;;
 ;;; 这不是通用状态写入口：只给 attribute worker 用。
 
-(require "../../core/editor.rkt"
-         "../../core/text/document.rkt"
-         "../../core/text/base/track.rkt"
+(require "../../rebuild/core/api/buffer.rkt"
          "context.rkt"
          "engine/read.rkt")
 
@@ -20,17 +18,15 @@
 
 (struct face-target
   (buffer
-   document)   ; 捕获时的 document 版本；face 写入只作用于它
+   target)   ; core 的 face 写入目标（绑定到捕获时的 document 版本）
   #:transparent)
 
 (define (editor-doc-face-target ed did)
   (define buffer (engine-doc-buffer (editor-engine ed) did))
   (and buffer
-       (face-target buffer (buffer-version buffer))))
+       (face-target buffer (buffer-face-target buffer))))
 
 ;; face-lines : (listof (vectorof (or/c #f symbol? face?)))，与 document 文本行等长。
-;; 一次 document-set-face! = 一次 box swap；不做 clear + 多段写。
 (define (face-target-set-face-lines! target face-lines)
-  (document-set-face! (face-target-document target)
-                      (track-of-list face-lines))
+  (buffer-face-target-set-lines! (face-target-target target) face-lines)
   (void))

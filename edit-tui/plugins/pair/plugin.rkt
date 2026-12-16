@@ -7,12 +7,15 @@
 ;;;                              输入已有闭符号时跳过它，不重复插入
 ;;;   before-delete  transform：光标在两个空配对中间时，一次删掉一对
 ;;;
-;;; 插件不碰 engine，只通过 editor/api.rkt 的查询 + edit-context 变换完成工作。
+;;; 插件不碰 engine，只通过 editor/api/* 的查询 + edit-context 变换完成工作。
 ;;; 配对表按 mode 分开：C 额外支持字符字面量 '...'，以及 #include <>。
 ;;; 注意：C 的 < > 是运算符，只在 #include 指令里自动配对。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/value.rkt"
          "../../lang/racket/api.rkt"
          "../../lang/c/api.rkt"
          (only-in "../../lang/shared/bracket.rkt"

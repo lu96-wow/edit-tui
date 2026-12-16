@@ -124,7 +124,7 @@
                         bracket-color-plugin
                         layout-plugin
                         (make-completion-plugin #:view completion-vid)
-                        (make-docs-plugin #:view docs-vid #:panel-id 'docs)
+                        (make-docs-plugin #:view docs-vid #:pane-id 'docs)
                         workspace-plugin
                         bilingual-plugin))
   (define registry (make-hook-registry (plugins->hooks plugins)))
@@ -147,12 +147,12 @@
         (resources-add
          empty-resources
          (make-resource editor-vid editor-vid initial-path initial-name
-                        (list editor-vid) initial-mode
+                        initial-mode
                         (engine-doc-version engine editor-vid)
                         #:command-stack (mode-command-stack initial-mode)))
         empty-resources))
   ;; 编辑区：当前 frame = chrome + 当前 area（默认 1）。
-  ;; 其他 area 预建成一个空 editor panel，切换时再 checkout / checkin。
+  ;; 其他 area 预建成一个空 editor pane，切换时再 checkout / checkin。
   (define area-slot (area-slot-for-editor layout 'editor))
   (define area-split-base (area-base-split-id layout))
   (define area-ids (for/list ([i (in-range area-count)]
@@ -171,15 +171,16 @@
                     #:area-slot area-slot
                     #:layout-config default-layout-config
                     #:view-scopes view-scopes
+                    #:next-doc-id 10
                     #:next-view-id 10
-                    #:next-panel-id 100
+                    #:next-pane-id 100
                     #:resources resources*
-                    #:input (make-input-state #:panel-id 'status
+                    #:input (make-input-state #:pane-id 'status
                                               #:status-view status-vid
                                               #:input-view input-vid)))
-  ;; error panel 默认隐藏；C-e 打开。
+  ;; error pane 默认隐藏；C-e 打开。
   (define state1
-    (let-values ([(s _actions) (editor-toggle-panel! ed state 'errors)])
+    (let-values ([(s _actions) (editor-toggle-pane! ed state 'errors)])
       s))
   ;; 初始来源 / workspace：之后由 frame 每帧同步。
   (source-sync! ed state1)

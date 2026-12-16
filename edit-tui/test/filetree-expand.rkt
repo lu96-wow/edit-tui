@@ -76,7 +76,7 @@
 
 ;; 焦点移到 sidebar
 (define-values (s2 _a2) (editor-focus! ed s1 'left))
-(check-equal? (editor-focus-panel-kind s2) 'sidebar)
+(check-equal? (editor-focus-pane-kind s2) 'sidebar)
 (check-true ((guarded-command-when-fn enter) ed s2 (ps-of s2)))
 
 ;; root 也可以展开 / 折叠：折叠后只剩 root 行。

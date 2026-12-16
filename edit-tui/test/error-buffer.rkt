@@ -21,7 +21,7 @@
 (define s0 (state-with-screen state0 (rect 0 0 80 24)))
 
 ;; error panel 默认隐藏。
-(check-false (editor-panel-visible? s0 'errors))
+(check-false (editor-pane-visible? s0 'errors))
 
 ;; 记录一个普通错误。
 (define s1
@@ -53,7 +53,7 @@
 
 ;; C-e 打开 error panel。
 (define s3 (handle-editor-event ed s2r (key-event (key 'e 'ctrl))))
-(check-true (editor-panel-visible? s3 'errors))
+(check-true (editor-pane-visible? s3 'errors))
 
 ;; job-error 统一记录。
 (define-values (s4 job)

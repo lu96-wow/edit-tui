@@ -10,8 +10,7 @@
 ;;;   '()          成功但无文本变化
 ;;;   (listof change) 精确变更
 
-(require "../../core/api.rkt"
-         "../engine/user-write.rkt")
+(require "../engine/user-write.rkt")
 
 (provide raw-insert!
          raw-paste!

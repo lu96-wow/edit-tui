@@ -1,6 +1,7 @@
 # edit-tui
 
 这是按“core 纯数据 → editor 操作面 + 扩展点 → plugins → host”模型重建的第一阶段。
+能力清单、逻辑分区与核心冲突见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 目标不是复制旧 `edit-tui`，而是先立住 **操作面 / 裸 API / 扩展点 / 插件状态** 这四条边界，
 继续把 workspace / analysis / 多进程等能力接进来。
@@ -30,9 +31,9 @@
 - `editor/job.rkt` / `host/jobs.rkt`：异步 job 账本 + worker runtime。
 - `editor/face-target.rkt` / `editor/face-submit.rkt` / `host/face-jobs.rkt`：后台 face 写入 target + 单 worker + paint signal；属性不经过 State / job-result。
 - `editor/timer.rkt`：timer runtime + `timer-event` + 插件 `#:handle-timer`。
-- `editor/overlay.rkt`：插件浮层描述，host 转 core panel。
+- `editor/overlay.rkt`：插件浮层描述，host 转 core render panel。
 - `plugins/completion/`：本地候选 / debounce / overlay 菜单 / 接受；候选包含 prefix 本身，但只有存在其他候选时才显示 popup；workspace 提供跨 buffer 的 analysis / require 导出，缺省时退回当前 buffer + open-text 解析。
-- `plugins/docs/`：docs 面板 / 本地预览 / 异步库文档 / C-x d；FIFO 文档队列（`C-d ←/→` 导航不重排、新查询追加队尾、超限淘汰队首未锁定项）、`C-d l` 锁定、`C-d w` 查当前词；查询失败时保留已有文档内容；本地定义优先查 workspace，面板隐藏时不提交解析 job。
+- `plugins/docs/`：docs 面板 / 本地预览 / 异步库文档 / C-x d；FIFO 文档队列（`C-d ←/→` 导航不重排、新查询追加队尾、超限淘汰队首未锁定项）、`C-d l` 锁定、`C-d w` 查当前词、`C-d f` 查当前最内层括号第一个词并自动锁定（光标离开括号范围解锁；状态栏显示 `doc-lock`）；查询失败时保留已有文档内容；本地定义优先查 workspace，面板隐藏时不提交解析 job。
 - `editor/points.rkt`：插入点表（name / kind / phases / context），make-hook 校验 operation/phase。
 - `editor/hooks.rkt`：typed hook 扩展点 + 有序 pipeline。
 - `editor/contributions.rkt`：非 hook 扩展点的统一 registry（sync / overlay / timer / job-service / job-result）。
@@ -54,7 +55,7 @@
 - `host/workspace.rkt`：消费 source-store 的权威 snapshot，派生语言 workspace；同步模式下 insert / delete / paste / kill-line / undo / redo 的 changes hook 直接 `analysis-edit`；async 模式下 changes hook 只调度 debounce timer，timer 提交 `workspace-analysis-edit` job；新打开文件 / save-as / 没有 changes 的整篇写回提交 `workspace-analysis` job。两类结果都按 job-id + `(doc-id, version)` 校验安装，连续编辑合并到最新版本。
 - `editor/plugin.rkt` 的 `run-plugin-syncs`：按插件顺序执行每帧同步。
 - `guarded-command`：插件命令不适用时自动回落到下一张表。
-- `core/layout/` / `core/panel/` / `core/projection/` / `core/focus/`：纯布局 / panel / 投影 / 焦点。
+- `core/layout/` / `core/pane/` / `core/projection/` / `core/focus/`：纯布局 / layout pane / core render panel 投影 / 焦点。
 - `edit.rkt`：可运行入口；装配在 `app/`，事件 / 渲染 / action 已拆开。
 - 启动时只创建空 editor buffer，不自动创建默认 scratch resource。
 - `test/`：hooks / ops / plugins / layout / mouse / commands / host 回归。
@@ -78,7 +79,7 @@ edit-tui/
   edit.rkt            可运行入口 / 终端生命周期
   app/
     bootstrap.rkt     engine / 初始文档 / 初始布局 / 插件装配
-    layout.rkt        具体 panel kind 的初始布局
+    layout.rkt        具体 pane kind 的初始布局
     actions.rkt       action 解释
     frame.rkt         status / 插件 sync / overlay / render
     event.rkt         tui event -> state / 主循环
@@ -86,8 +87,8 @@ edit-tui/
     api.rkt            纯值 / 纯算法面（当前复用 repo core）
     command/           key token + command table（纯）
     layout/            split tree / solve / 结构操作 / config
-    panel/             layout panel 资源
-    projection/        layout -> core panel / 命中
+    pane/              layout pane 资源
+    projection/        layout pane -> core render panel / 命中
     focus/             方向焦点导航
     face/              face / style 纯值 + 分层合成
 
@@ -105,10 +106,10 @@ edit-tui/
 
   editor/
     engine/
-      store.rkt        engine 内部实现：user/ui/derived doc + view + cache + derived-meta
-      read.rkt         只读能力：document / view / point / viewport / face
+      store.rkt        engine 内部存储：user/ui/derived doc + view + cache 原语
+      read.rkt         只读能力：document / view / point / viewport / face + 文本/行缓存
       user-write.rkt   用户文档写能力：view-action 解释（kind-aware）
-      ui-write.rkt     UI 内容写 + 通用 face / cursor
+      ui-write.rkt     UI 投影写 + 通用 face / cursor
       derived-write.rkt derived 投影写 + CAS + doc 级基线的按行增量 / full fallback
       viewport-write.rkt 通用 viewport 锚点写（行列同步）
       lifecycle.rkt    engine / buffer / view / derived buffer 创建与删除
@@ -133,9 +134,10 @@ edit-tui/
     plugin.rkt         插件描述 / 字段 -> contribution
     plugin-runtime.rkt contribution registry 执行器 + command registry -> table
     state.rkt          纯值：editor-core + editor-session + app-state；state-* helper
-    context.rkt        editor = engine + hook registry + plugins
-    api.rkt            插件唯一能 require 的 editor 面
-    host-api.rkt       宿主装配面（额外暴露 engine 生命周期 / 渲染）
+    context.rkt        editor = engine + hook registry / contributions / plugins + 内部 host 槽
+    api/               插件能力面：value / state / resource / read / edit / view /
+                       derived / face / layout / runtime / action / plugin
+    host-api.rkt       宿主装配面（额外暴露 engine 生命周期 / 渲染 / state 写入口）
     action.rkt         quit / flash 等 action 数据
 
   plugins/
@@ -440,7 +442,7 @@ timer/job   (ed state ps ev)  -> (values state' ps' actions)
 command     (ed state ps)     -> (values state' ps' actions)
 ```
 
-`editor/plugin-runtime.rkt` 根据 contribution owner 写回；`editor/api.rkt`
+`editor/plugin-runtime.rkt` 根据 contribution owner 写回；`editor/api/*`
 不导出 `state-set-plugin-state`，也不导出 resource 变更函数。
 跨插件请求走 action（例如 completion 发 `show-docs-action`，docs owner 更新自己）。
 
@@ -498,6 +500,7 @@ M-d            查看光标处标识符文档
 C-d w          查询当前光标词的文档
 C-d ← / →      在文档队列中前 / 后切换（不改变入队顺序）
 C-d l          锁定 / 解锁当前文档（锁定后自动查询不切走当前显示）
+C-d f          查询当前最内层括号内第一个词并锁定；光标移出该括号范围自动解锁
 M-l            双语：打开 / 聚焦 / 关闭当前 Racket buffer 的 mirror
 C-x d          显 / 隐 docs panel
 M-0..M-9       切到编辑区 0..9（默认 1；输入栏 / placement 中不生效）
@@ -603,7 +606,7 @@ racket edit-tui/test/layers.rkt
 1c. 插件 API 不导出 host 编排函数；host-api 才导出 plugin runner / open / prompt。
 2. 只有 `editor/ops/raw.rkt` 能写 engine。
 3. 所有用户可见编辑走 `editor/ops/surface.rkt`。
-4. 插件只 require `editor/api.rkt` + feature 的 `api.rkt` + `core/command` 的纯键表构造器 + `core/face/api.rkt` + `lang/racket/api.rkt`。不 require editor 内部 / host / repo core 实现。
+4. 插件只 require `editor/api/*` 中自己需要的能力模块 + feature 的 `api.rkt` + `core/command` 的纯键表构造器 + `core/face/api.rkt` + `lang/racket/api.rkt`。不 require editor 内部 / host / repo core 实现。
 5. 插件状态是纯值，按 plugin id 命名空间存在 editor-core；只有 plugin runtime 按 owner 写回。
 5b. engine 的 document 分 `'user` / `'ui` / `'derived`；用户文档流程只看 user doc，derived 由 owner 插件投影 / 协调。
      user doc 有 history/resource；ui 是 host 投影；derived 是 plugin-owned、无 resource / 无 history 的派生文本。
@@ -615,10 +618,17 @@ racket edit-tui/test/layers.rkt
 5h. Session 分正交轴：modal = input/placement；pointer = drag/select-drag；
     轴内互斥，轴间独立（find / pending / jobs 可同时存在）。
     input-state 是持久 seed：modal 退出后保留，下一次 open 复用。
-5i. Engine 按能力分模块：read / user-write / ui-write / derived-write / lifecycle；
+5i. Engine 按能力分模块：store 只做内部存储原语；read / user-write / ui-write /
+    derived-write / viewport-write / lifecycle 各自定义对外能力；
     raw 只用 user-write，surface 只用 read，投影内核只由 ui-write / derived-write 使用，
     layout / host open / close 只用 read + lifecycle。
+5i-b. editor 实例只保存不可变 wiring（engine / registry / contributions / plugins）；
+    host-owned timer-service / command-table-cache / workspace / sources 放在 editor-services。
+5i-c. 布局模型术语固定：edit-tui 侧布局资源叫 pane（core/pane、layout-pane-*、
+    editor-focus-pane-id、state-next-pane-id）；rebuild/core 的 panel 叫 core render panel，
+    只在 projection / render 层以 r: 前缀显式出现。
 5j. Engine 分开存储 user-docs / ui-docs / derived-docs 与对应 views；
+    view 成员关系唯一真相在 engine；resource 不保存 views，只保留打开文件元数据。
     derived 带 owner / source-doc-id / edit-policy；split view 跟随 source view 的 kind；
     不为插件增加运行时权限守卫。
 5k. source-store 是 host 维护的打开 buffer override 索引：同一 path 上 buffer > disk；
@@ -631,14 +641,14 @@ racket edit-tui/test/layers.rkt
     workspace-analysis-edit job；连续编辑合并为最新版本。
     新打开文件 / save-as / 没有 changes 的整篇写回仍走 workspace-analysis job。
     结果按 job-id + (doc-id, version) 校验；旧结果不能清掉新 request。
-5m. panel 删除时，焦点 fallback 必须从删除前的 layout 计算；删除后 id 已不在树里，
+5m. pane 删除时，焦点 fallback 必须从删除前的 layout 计算；删除后 id 已不在树里，
     sibling 查找会失败并错误落到第一个 panel。
 5n. bilingual 的源 -> mirror 投影异步且增量：changes hook 只 schedule timer；
     首次安装 / 形状失效走 full `bilingual-translate`；正常编辑走
     `bilingual-translate-edit`，只翻译 line-diff 变化块。job-result 按 source version /
     translator-version / job-id 校验后安装 mirror；旧结果丢弃。mirror -> source 反译仍同步。
 5o. bilingual 的关联状态由 pair 状态 + mirror face 表达；焦点始终只有一个，
-    由 core 的 `focused-border` 画在焦点 panel 上，不再给 source / mirror panel
+    由 core 的 `focused-border` 画在焦点 pane 上，不再给 source / mirror pane
     设置常驻的 pair 边框色，避免非焦点 panel 看起来也像被 focus。
     mirror face 取源 buffer 逐字符 face：未翻译区间逐字符复制，翻译后的 token 继承
     源 token 的 face；位置基于 mirror 行自身字符索引，不复制 source 列。只有源行完全
@@ -657,7 +667,7 @@ racket edit-tui/test/layers.rkt
     （时间 / severity / source / owner / context / message，最多 500 条）；
     plugin runtime、hook、command、job-error、open/save IO 失败统一记录，同时保留 flash。
     `*errors*` 是 host-owned `'ui` projection view，默认隐藏；`C-e` 开关 panel，
-    `M-E` 清空。UI view / panel 由 `app/frame.rkt` 从 State 同步，不新增 engine doc kind。
+    `M-E` 清空。UI view / pane 由 `app/frame.rkt` 从 State 同步，不新增 engine doc kind。
 5s. bilingual 动态词翻译基础：`lexicon.rkt` 保存运行时 EN->CN / CN->EN 补充词、
     冲突检查和 generation；`words.rkt` 从 completion 的完整 pool 收集候选词；
     plugin 通过 `bilingual-word-translate` job 与外部 provider 交互，默认 provider 返回空。
@@ -667,7 +677,7 @@ racket edit-tui/test/layers.rkt
     pair 增加 `force-full?`：词典更新时若已有 job / timer 在途，只 mark force-full，
     等旧 job 完成后再 full，避免“行已被旧表标记翻译完成”而漏更新。
     `C-x t` 可手动强制当前 pair 全量翻译，清掉旧 pending job / timer 后重新提交 full。
-5t. `C-w d` / `editor-close!` 只关闭 layout panel，不删 engine view / doc / resource。
+5t. `C-w d` / `editor-close!` 只关闭 layout pane，不删 engine view / doc / resource。
     bilingual mirror panel 被关掉后，pair 与 derived mirror 仍保留；回到 source 按
     `M-l` 时会优先在新 split / tab 中重新挂回已有 mirror view。
     在 mirror 上按 `M-l` 关闭 pair 后，焦点会回到 source；再次 `M-l` 会重新创建
@@ -676,7 +686,7 @@ racket edit-tui/test/layers.rkt
 5u. 多编辑区：`layout` 是当前合成 frame（chrome + current editor area）；
     `areas` 只保存非当前编辑区的 editor-only layout；chrome / resources / workspace / plugin-state 全局。
     编辑区切换只换 frame 里的 editor 子树；跨 area view 查询只走 `editor/area.rkt` 的
-    `editor-view-location`，不能拿当前 layout 的 `layout-panel-for-view` 猜别处。
+    `editor-view-location`，不能拿当前 layout 的 `layout-pane-for-view` 猜别处。
     和编辑区绑定的 overlay 必须声明 `anchor-view-id`；非当前 area 的 overlay 不渲染。
 6. hook 不放进 state，hook 属于 editor 实例的不可变 registry。
 7. layout / render 保持纯；它们以后接 provider，而不是任意 hook。

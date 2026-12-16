@@ -11,7 +11,7 @@
 ;;; source-store 本身仍是纯值；workspace 消费它的 authoritative snapshots。
 
 (require "../lang/source/api.rkt"
-         "../editor/api.rkt"
+         "../editor/api/read.rkt"
          "../editor/context.rkt"
          "../editor/state.rkt"
          "../editor/resource.rkt")

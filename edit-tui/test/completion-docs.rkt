@@ -68,10 +68,10 @@
 ;; C-x d 显 / 隐 docs。
 (define s5 (handle-editor-event ed s4 (key-event (key 'x 'ctrl))))
 (define s6 (handle-editor-event ed s5 (key-event (key 'd))))
-(check-false (layout-panel-visible? (state-layout s6) 'docs))
+(check-false (layout-pane-visible? (state-layout s6) 'docs))
 (define s7 (handle-editor-event ed s6 (key-event (key 'x 'ctrl))))
 (define s8 (handle-editor-event ed s7 (key-event (key 'd))))
-(check-true (layout-panel-visible? (state-layout s8) 'docs))
+(check-true (layout-pane-visible? (state-layout s8) 'docs))
 
 ;;; ════════════════ docs 隐藏时不做解析 job ════════════════
 
@@ -82,13 +82,13 @@
 (define-values (edz statez) (make-test-editor))
 (define z0 (state-with-screen statez (rect 0 0 60 15)))
 (define-values (z1 _cz _bz) (render-frame edz z0 #f))
-(check-true (editor-panel-visible? z1 'docs))
+(check-true (editor-pane-visible? z1 'docs))
 (engine-set-view-cursor! (editor-engine edz) 1 3 #:column 5)
 
 ;; C-x d 隐藏 docs。
 (define z2 (handle-editor-event edz z1 (key-event (key 'x 'ctrl))))
 (define z3 (handle-editor-event edz z2 (key-event (key 'd))))
-(check-false (editor-panel-visible? z3 'docs))
+(check-false (editor-pane-visible? z3 'docs))
 (define docs-before (state-plugin-state z3 'docs))
 
 ;; 隐藏时 M-d 应该 no-op：不改 docs 内容，也不提交 docs job。
@@ -99,7 +99,7 @@
 ;; 重新显示后 M-d 才恢复解析路径。
 (define z5 (handle-editor-event edz z4 (key-event (key 'x 'ctrl))))
 (define z6 (handle-editor-event edz z5 (key-event (key 'd))))
-(check-true (editor-panel-visible? z6 'docs))
+(check-true (editor-pane-visible? z6 'docs))
 (define z7 (handle-editor-event edz z6 (key-event (key 'd 'alt))))
 (check-true (pair? (docs-jobs z7)))
 

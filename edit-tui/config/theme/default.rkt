@@ -34,7 +34,7 @@
 (define frame-theme
   (list
    (list 'window-border  (style (rgb 105 112 128) #f '()))
-   ;; 焦点面板的边框（projection 用空 panel + 更高 weight 叠在边框格上）
+   ;; 焦点 pane 的边框（projection 用空 core render panel + 更高 weight 叠在边框格上）
    (list 'focused-border (style (rgb 120 180 240) #f '()))
    (list 'float-border   (style (rgb 190 150 240) #f '()))))
 
@@ -64,7 +64,7 @@
    ;; completion popup
    (list 'completion          (style (rgb 200 200 200) #f '()))
    (list 'completion-selected (style (rgb 10 10 10) (rgb 120 180 240) '(bold)))
-   ;; docs panel
+   ;; docs pane
    (list 'docs-title (style (rgb 120 210 130) #f '(bold)))
    (list 'docs-dim   (style (rgb 140 150 165) #f '()))
    (list 'docs-body  (style (rgb 200 200 200) #f '()))

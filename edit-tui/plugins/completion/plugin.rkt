@@ -15,7 +15,16 @@
          (only-in racket/list take)
          racket/string
          "../../core/command/api.rkt"
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/action.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/layout.rkt"
+         "../../editor/api/runtime.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/edit.rkt"
          "../../lang/racket/api.rkt"
          (only-in "../../lang/c/api.rkt"
                   c-completion-at c-completion-prefix c-include-context?)
@@ -55,8 +64,8 @@
   (and vid did (memq mode '(racket c))
        (list vid did mode)))
 
-(define (resource-path-for-state state vid)
-  (define r (and vid (state-resource-for-view state vid)))
+(define (resource-path-for-state ed state vid)
+  (define r (and vid (editor-resource-for-view ed state vid)))
   (and r (resource-path r)))
 
 (define (prefix-at ed vid mode)
@@ -70,7 +79,7 @@
 
 (define (all-candidates ed state vid did open local-only? mode)
   (define text (editor-doc-text ed did))
-  (define path (resource-path-for-state state vid))
+  (define path (resource-path-for-state ed state vid))
   (define line (editor-view-point-line ed vid))
   (define col (editor-view-point-column ed vid))
   (define ws (editor-workspace ed))
@@ -160,7 +169,7 @@
         (define-values (state2 job)
           (state-submit-job state 'completion
                                    (list prefix
-                                         (resource-path-for-state state vid)
+                                         (resource-path-for-state ed state vid)
                                          (editor-doc-text ed did)
                                          (editor-view-point-line ed vid)
                                          (editor-view-point-column ed vid)

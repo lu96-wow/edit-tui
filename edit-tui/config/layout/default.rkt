@@ -14,35 +14,35 @@
    #:rules
    (hash
     'editor
-    (make-panel-rule #:splittable? #t
+    (make-pane-rule #:splittable? #t
                      #:hideable? #f
                      #:deletable? #t
                      #:focusable? #t
                      #:min-w 1 #:max-w #f
                      #:min-h 1 #:max-h #f)
     'status
-    (make-panel-rule #:splittable? #f
+    (make-pane-rule #:splittable? #f
                      #:hideable? #f
                      #:deletable? #f
                      #:focusable? #f
                      #:min-w 1 #:max-w #f
                      #:min-h 1 #:max-h #f)
     'sidebar
-    (make-panel-rule #:splittable? #f
+    (make-pane-rule #:splittable? #f
                      #:hideable? #t
                      #:deletable? #f
                      #:focusable? #t
                      #:min-w 8 #:max-w #f
                      #:min-h 1 #:max-h #f)
     'docs
-    (make-panel-rule #:splittable? #f
+    (make-pane-rule #:splittable? #f
                      #:hideable? #t
                      #:deletable? #f
                      #:focusable? #t
                      #:min-w 1 #:max-w #f
                      #:min-h 3 #:max-h #f)
     'errors
-    (make-panel-rule #:splittable? #f
+    (make-pane-rule #:splittable? #f
                      #:hideable? #t
                      #:deletable? #f
                      #:focusable? #t

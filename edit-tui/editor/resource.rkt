@@ -2,8 +2,9 @@
 
 ;;; edit-tui/editor/resource.rkt —— 已打开文档的纯状态
 ;;;
-;;; resource 记录“一个已打开文档”的身份 / 路径 / view / mode / 保存基线。
-;;; 它不持有 engine 句柄；doc-id / view-id 仍是 id。
+;;; resource 记录“一个已打开文档”的身份 / 路径 / mode / 保存基线。
+;;; 它不持有 engine 句柄，也不保存 view 列表：view 成员关系归 engine 的 buffer 所有，
+;;; 需要时用 engine-view-ids-for-doc / editor-resource-for-view 查询。
 ;;;
 ;;; 当前只做打开 / 去重 / mode / opened 集合；保存 / dirty UI 后续再补。
 
@@ -18,9 +19,6 @@
          resources-list
          resources-find-path
          resources-find-doc
-         resources-find-view
-         resources-set-views
-         resources-add-view
          resources-remove
          resources-set-saved-version
          resources-set-path
@@ -35,7 +33,6 @@
    doc-id
    path          ; normalized absolute path string | #f
    name
-   views         ; (listof view-id)
    mode          ; 'racket | 'text
    command-stack ; command-table-stack | #f：该 buffer 的键表
    saved-version)
@@ -45,9 +42,9 @@
 
 (define empty-resources (resources '()))
 
-(define (make-resource id doc-id path name views mode saved-version
+(define (make-resource id doc-id path name mode saved-version
                        #:command-stack [command-stack #f])
-  (resource id doc-id path name views mode command-stack saved-version))
+  (resource id doc-id path name mode command-stack saved-version))
 
 (define (resources-add rs r)
   (resources (cons r (resources-items rs))))
@@ -66,29 +63,12 @@
               #:when (equal? (resource-doc-id r) did))
     r))
 
-(define (resources-find-view rs vid)
-  (for/first ([r (in-list (resources-items rs))]
-              #:when (memv vid (resource-views r)))
-    r))
-
-(define (resources-add-view rs id vid)
-  (define r (resources-find-doc rs id))
-  (if (or (not r) (memv vid (resource-views r)))
-      rs
-      (resources-set-views rs id (append (resource-views r) (list vid)))))
-
 (define (resources-remove rs id)
   (resources
    (for/list ([r (in-list (resources-items rs))]
               #:unless (equal? (resource-id r) id))
      r)))
 
-(define (resources-set-views rs id views)
-  (resources
-   (for/list ([r (in-list (resources-items rs))])
-     (if (equal? (resource-id r) id)
-         (struct-copy resource r [views views])
-         r))))
 
 (define (resources-set-command-stack rs id command-stack)
   (resources

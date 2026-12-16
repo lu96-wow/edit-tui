@@ -2,10 +2,8 @@
 
 ;;; edit-tui/editor/overlay.rkt —— 插件浮层描述（纯值）
 ;;;
-;;; 插件不构造 core panel；host 把 overlay 转成 core panel 后交给 renderer。
+;;; 插件不构造 core render panel；host 把 overlay 转成 core render panel 后交给 renderer。
 ;;; anchor-view-id 表示该 overlay 依赖的编辑区 view；不在当前 area 时 host 会丢弃。
-
-(require "../core/api.rkt")
 
 (provide (struct-out editor-overlay)
          make-editor-overlay)

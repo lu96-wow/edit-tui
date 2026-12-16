@@ -2,8 +2,8 @@
 
 ;;; edit-tui/host/close.rkt —— editor tab 切换 / 关闭 buffer
 ;;;
-;;; 关闭 buffer = 从所有 layout panel 摘掉它的 views，删 engine doc，删 resource。
-;;; 关闭 panel（C-w d）仍然只摘 panel，view / resource 保留，之后可 placement。
+;;; 关闭 buffer = 从所有 layout pane 摘掉它的 views，删 engine doc，删 resource。
+;;; 关闭 pane（C-w d）仍然只摘 pane，view / resource 保留，之后可 placement。
 
 (require "layout.rkt"
          "bilingual.rkt"
@@ -24,10 +24,10 @@
   (cond
     [(not r) (values state '())]
     [else
-     ;; 源 view 还在时先清理 pair：这样 source panel face 能恢复。
+     ;; 源 view 还在时先清理 pair：这样 source pane face 能恢复。
      (define-values (state-pair actions-pair)
        (bilingual-close-pair-for-source! ed state (resource-doc-id r)))
-     (define views (resource-views r))
+     (define views (or (engine-view-ids-for-doc (editor-engine ed) (resource-doc-id r)) '()))
      (define state0
        (for/fold ([s state-pair]) ([vid (in-list views)])
          (editor-detach-view! s vid)))
@@ -54,8 +54,9 @@
 
 ;; 关闭当前 focus resource。
 (define (editor-close-buffer-command ed state)
-  (define r (and (editor-focus-view-id state)
-                 (state-resource-for-view state (editor-focus-view-id state))))
+  (define vid (editor-focus-view-id state))
+  (define did (and vid (engine-view-doc-id (editor-engine ed) vid)))
+  (define r (and did (state-resource-for-doc state did)))
   (cond
     [(not r) (values (state-with-flash state "close: no resource") '())]
     [else (editor-close-buffer-resource-command ed state (resource-id r))]))

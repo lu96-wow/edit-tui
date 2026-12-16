@@ -33,7 +33,7 @@
 (define ed (make-editor #:engine engine
                         #:registry (make-hook-registry (plugins->hooks plugins))
                         #:plugins plugins))
-(define r (make-resource 1 1 #f "test.rkt" (list 1) 'racket
+(define r (make-resource 1 1 #f "test.rkt" 'racket
                          (engine-doc-version engine 1)))
 (define layout (make-editor-layout #:editor-view 1))
 (define state1

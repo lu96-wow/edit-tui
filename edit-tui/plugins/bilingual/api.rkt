@@ -5,8 +5,7 @@
 ;;; host 只通过这里 bind / unbind / 读取 pair；不直接写插件内部状态。
 ;;; plugin-state 的最终写回仍由 host 用 state-set-plugin-state 完成。
 
-(require "../../editor/api.rkt"
-         "model.rkt"
+(require "model.rkt"
          "translate.rkt")
 
 (provide empty-bilingual-state

@@ -3,12 +3,12 @@
 ;;; edit-tui/core/layout/solve.rkt —— layout -> rects / seams（纯几何）
 ;;;
 ;;; 输入 layout 状态 + 可用区域，输出：
-;;;   panel 的 rect、split 的 rect、可拖动的 seam
+;;;   pane 的 rect、split 的 rect、可拖动的 seam
 ;;;
 ;;; 固定尺寸策略：固定轴先取，剩余给 flex；两边都固定时第二个吸收余量。
 ;;; 隐藏 leaf 直接跳过，兄弟吸收父 rect。
 
-(require "../../../core/view/base/rect.rkt"
+(require (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
          "tree.rkt")
 
 (provide
@@ -19,17 +19,17 @@
  allocate
  make-seam-rect
  layout-solve
- layout-panel-rects
+ layout-pane-rects
  layout-split-rects
  layout-seams
  layout-seam-at
- layout-panel-id-at)
+ layout-pane-id-at)
 
 ;;; ════════════════ layout-solve ════════════════
 
 (struct seam (split-id axis rect) #:transparent)
-(struct layout-solution (panel-rects split-rects seams) #:transparent)
-;; panel-rects : panel-id -> rect（仅可见 panel）
+(struct layout-solution (pane-rects split-rects seams) #:transparent)
+;; pane-rects : pane-id -> rect（仅可见 pane）
 ;; split-rects : split-id -> rect
 ;; seams       : (listof seam)，按树序
 
@@ -77,7 +77,7 @@
       [(not n) (void)]
       [(leaf? n)
        (when (layout-subtree-visible? l n)
-         (hash-set! rects (leaf-panel-id n) r))]
+         (hash-set! rects (leaf-pane-id n) r))]
       [else
        (hash-set! split-rects (split-id n) r)
        (define axis (split-axis n))
@@ -112,8 +112,8 @@
   (walk (layout-root l) area)
   (layout-solution rects split-rects (reverse seams)))
 
-(define (layout-panel-rects l area)
-  (layout-solution-panel-rects (layout-solve l area)))
+(define (layout-pane-rects l area)
+  (layout-solution-pane-rects (layout-solve l area)))
 
 (define (layout-split-rects l area)
   (layout-solution-split-rects (layout-solve l area)))
@@ -126,8 +126,8 @@
               #:when (rect-contains? (seam-rect s) col row))
     s))
 
-(define (layout-panel-id-at l area row col)
-  (for/first ([(id r) (in-hash (layout-panel-rects l area))]
+(define (layout-pane-id-at l area row col)
+  (for/first ([(id r) (in-hash (layout-pane-rects l area))]
               #:when (rect-contains? r col row))
     id))
 

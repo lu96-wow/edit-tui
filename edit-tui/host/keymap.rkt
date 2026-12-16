@@ -3,7 +3,7 @@
 ;;; edit-tui/host/keymap.rkt —— host 内置命令值 + 分 scope 的键表
 ;;;
 ;;; 这里只定义 host 自己解释的命令值，以及各 scope 的 host 内置表：
-;;;   navigation  编辑器 / panel 共用的光标移动
+;;;   navigation  编辑器 / pane 共用的光标移动
 ;;;   editor      编辑器专用：navigation + 插入 / 删除 / 历史
 ;;;   global      全局 fallback：save / quit / M-0..9 编辑区切换
 ;;;
@@ -107,7 +107,7 @@
      (list (list (area-digit-key area-id))
            (switch-area-command area-id)))))
 
-;; 全局 fallback：不属于某个 buffer / panel 的应用命令 + 编辑区切换。
+;; 全局 fallback：不属于某个 buffer / pane 的应用命令 + 编辑区切换。
 (define global-base-command-table
   (command-table-merge
    (keys

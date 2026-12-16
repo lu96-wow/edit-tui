@@ -2,40 +2,40 @@
 
 ;;; edit-tui/projection/borders.rkt —— 共享边框 + 焦点框（纯）
 ;;;
-;;; 1. 共享边框：相邻 panel 不各画一条边，而是共享一列 / 一行：
-;;;    左 / 上边的 panel 保留 right / down，右 / 下边的 panel 去掉 left / up。
+;;; 1. 共享边框：相邻 pane 不各画一条边，而是共享一列 / 一行：
+;;;    左 / 上边的 pane 保留 right / down，右 / 下边的 pane 去掉 left / up。
 ;;;    这样不会出现双线，也不改变 rect；内容区按「去掉之后」的边内缩。
 ;;;
-;;; 2. 焦点框：在焦点 panel 的边框格上叠一个空 core panel
-;;;    （view = #f，face = focused-border，weight 比所有 panel 大），
+;;; 2. 焦点框：在焦点 pane 的边框格上叠一个空 core pane
+;;;    （view = #f，face = focused-border，weight 比所有 pane 大），
 ;;;    core 对同一格按 weight 取边框 face。
 ;;;    共享边在 rect 外一格（邻居画的那格），所以框要外扩 1；
 ;;;    没有任何边框的边（屏幕外沿）不画，避免盖内容。
 ;;;
-;;; 只产出 core panel / border 集合，不碰 State / engine / 渲染。
+;;; 只产出 core render panel / border 集合，不碰 State / engine / 渲染。
 
 (require (prefix-in l: "../layout/tree.rkt")
          (prefix-in l: "../layout/solve.rkt")
-         (prefix-in p: "../panel/model.rkt")
-         "../../../core/view/base/rect.rkt"
-         "../../../core/view/panel.rkt")
+         (prefix-in p: "../pane/model.rkt")
+         (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
+         (prefix-in r: "../../../rebuild/core/api/panel.rkt"))
 
 (provide effective-borders
          make-focus-frame)
 
 ;;; ---------- 共享边框 ----------
 ;;;
-;;; 相邻 panel 不各画一条边，而是共享一列 / 一行：
-;;; 左 / 上边的 panel 保留 right / down 边框，右 / 下边的 panel 去掉 left / up。
+;;; 相邻 pane 不各画一条边，而是共享一列 / 一行：
+;;; 左 / 上边的 pane 保留 right / down 边框，右 / 下边的 pane 去掉 left / up。
 ;;; 这样不会出现双线，也不改变 rect。
 
-(define (panels-on-edge l n side)
+(define (panes-on-edge l n side)
   ;; side : 'left | 'right | 'up | 'down
   (cond
     [(not n) '()]
     [(l:leaf? n)
      (if (l:layout-subtree-visible? l n)
-         (list (l:leaf-panel-id n))
+         (list (l:leaf-pane-id n))
          '())]
     [else
      (define axis (l:split-axis n))
@@ -46,34 +46,34 @@
      (case side
        [(left)
         (cond [(eq? axis 'lr)
-               (if lv? (panels-on-edge l lc 'left) (panels-on-edge l rc 'left))]
+               (if lv? (panes-on-edge l lc 'left) (panes-on-edge l rc 'left))]
               [else
-               (append (if lv? (panels-on-edge l lc 'left) '())
-                       (if rv? (panels-on-edge l rc 'left) '()))])]
+               (append (if lv? (panes-on-edge l lc 'left) '())
+                       (if rv? (panes-on-edge l rc 'left) '()))])]
        [(right)
         (cond [(eq? axis 'lr)
-               (if rv? (panels-on-edge l rc 'right) (panels-on-edge l lc 'right))]
+               (if rv? (panes-on-edge l rc 'right) (panes-on-edge l lc 'right))]
               [else
-               (append (if lv? (panels-on-edge l lc 'right) '())
-                       (if rv? (panels-on-edge l rc 'right) '()))])]
+               (append (if lv? (panes-on-edge l lc 'right) '())
+                       (if rv? (panes-on-edge l rc 'right) '()))])]
        [(up)
         (cond [(eq? axis 'tb)
-               (if lv? (panels-on-edge l lc 'up) (panels-on-edge l rc 'up))]
+               (if lv? (panes-on-edge l lc 'up) (panes-on-edge l rc 'up))]
               [else
-               (append (if lv? (panels-on-edge l lc 'up) '())
-                       (if rv? (panels-on-edge l rc 'up) '()))])]
+               (append (if lv? (panes-on-edge l lc 'up) '())
+                       (if rv? (panes-on-edge l rc 'up) '()))])]
        [(down)
         (cond [(eq? axis 'tb)
-               (if rv? (panels-on-edge l rc 'down) (panels-on-edge l lc 'down))]
+               (if rv? (panes-on-edge l rc 'down) (panes-on-edge l lc 'down))]
               [else
-               (append (if lv? (panels-on-edge l lc 'down) '())
-                       (if rv? (panels-on-edge l rc 'down) '()))])]
-       [else (error 'panels-on-edge "未知 side：~a" side)])]))
+               (append (if lv? (panes-on-edge l lc 'down) '())
+                       (if rv? (panes-on-edge l rc 'down) '()))])]
+       [else (error 'panes-on-edge "未知 side：~a" side)])]))
 
 (define (effective-borders layout)
   (define h (make-hash))
-  (for ([p (in-list (l:layout-panel-resources layout))])
-    (hash-set! h (p:panel-id p) (p:panel-borders p)))
+  (for ([p (in-list (l:layout-pane-resources layout))])
+    (hash-set! h (p:pane-id p) (p:pane-borders p)))
   (define (walk n)
     (when (l:split? n)
       (define lc (l:split-left n))
@@ -83,15 +83,15 @@
       (when (and lv? rv?)
         (case (l:split-axis n)
           [(lr)
-           (define left-edge (panels-on-edge layout lc 'right))
-           (define right-edge (panels-on-edge layout rc 'left))
+           (define left-edge (panes-on-edge layout lc 'right))
+           (define right-edge (panes-on-edge layout rc 'left))
            (when (for/or ([id (in-list left-edge)])
                    (memq 'right (hash-ref h id '())))
              (for ([id (in-list right-edge)])
                (hash-set! h id (remove 'left (hash-ref h id '())))))]
           [(tb)
-           (define top-edge (panels-on-edge layout lc 'down))
-           (define bottom-edge (panels-on-edge layout rc 'up))
+           (define top-edge (panes-on-edge layout lc 'down))
+           (define bottom-edge (panes-on-edge layout rc 'up))
            (when (for/or ([id (in-list top-edge)])
                    (memq 'down (hash-ref h id '())))
              (for ([id (in-list bottom-edge)])
@@ -103,11 +103,11 @@
 
 ;;; ---------- 焦点框 ----------
 ;;;
-;;; 高亮走 core 的边框合成：在焦点 panel 的边框格上再叠一个空 panel
-;;; （view = #f，face = focused-border，weight 比所有 panel 都大），
+;;; 高亮走 core 的边框合成：在焦点 pane 的边框格上再叠一个空 pane
+;;; （view = #f，face = focused-border，weight 比所有 pane 都大），
 ;;; core 对同一格按 weight 取边框 face，于是焦点框赢。
 ;;;
-;;; 边框格位置（共享边框：相邻 panel 只留一边，另一边的边由邻居画）：
+;;; 边框格位置（共享边框：相邻 pane 只留一边，另一边的边由邻居画）：
 ;;;   自己画的边     -> 就在 rect 边上
 ;;;   被邻居共享的边 -> 缝在 rect 外一格（框外扩 1）
 ;;;   谁都没画的边   -> 不画（屏幕外沿 / 没有边框，画了会盖内容）
@@ -120,7 +120,7 @@
 (define (opposite-side side)
   (case side [(left) 'right] [(right) 'left] [(up) 'down] [else 'up]))
 
-;; side 上的邻居 panel-id | #f
+;; side 上的邻居 pane-id | #f
 (define (neighbor-on-side rects id side)
   (define r (hash-ref rects id))
   (for/first ([(oid ro) (in-hash rects)]
@@ -143,7 +143,7 @@
 
 ;; → (values rect sides) | (values #f '())
 (define (focus-frame-geometry layout solution borders id)
-  (define rects (l:layout-solution-panel-rects solution))
+  (define rects (l:layout-solution-pane-rects solution))
   (define r (hash-ref rects id #f))
   (cond
     [(not r) (values #f '())]
@@ -177,13 +177,13 @@
                        (rect-bottom r)))
         (values (rect x0 y0 (- x1 x0) (- y1 y0)) sides)])]))
 
-(define (make-focus-frame layout solution borders panels focus-id face)
+(define (make-focus-frame layout solution borders panes focus-id face)
   (and focus-id
-       (l:layout-panel-visible? layout focus-id)
+       (l:layout-pane-visible? layout focus-id)
        (let-values ([(r sides) (focus-frame-geometry layout solution borders focus-id)])
          (and r
-              (empty-panel r sides
+              (r:empty-panel r sides
                            #:face face
-                           ;; 比所有 core panel 的边框权重都大 -> 缝上也赢
-                           #:weight (add1 (for/fold ([m 0]) ([cp (in-list panels)])
-                                            (max m (panel-weight cp)))))))))
+                           ;; 比所有 core pane 的边框权重都大 -> 缝上也赢
+                           #:weight (add1 (for/fold ([m 0]) ([cp (in-list panes)])
+                                            (max m (r:panel-weight cp)))))))))

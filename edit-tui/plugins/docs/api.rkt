@@ -6,7 +6,13 @@
 ;;; 不传整份 editor-state，也不写别的插件状态。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/runtime.rkt"
+         "../../editor/api/layout.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/edit.rkt"
          "../../lang/racket/api.rkt"
          (only-in "../../lang/c/api.rkt" c-local-def c-identifier-at)
          "../../features/open-buffers/api.rkt"
@@ -19,13 +25,13 @@
 
 (define (docs-visible? state ps)
   (and (docs-state? ps)
-       (editor-panel-visible? state (docs-state-panel-id ps))))
+       (editor-pane-visible? state (docs-state-pane-id ps))))
 
 (define (focus-doc-info ed state)
   (define vid (editor-focus-view-id state))
   (define did (and vid (editor-view-doc-id ed vid)))
   (define text (and did (editor-doc-text ed did)))
-  (define r (and vid (state-resource-for-view state vid)))
+  (define r (and vid (editor-resource-for-view ed state vid)))
   (values did text (and r (resource-path r))
           (and did (state-doc-mode state did))))
 

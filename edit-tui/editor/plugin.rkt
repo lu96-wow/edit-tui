@@ -9,7 +9,7 @@
 ;;;   commands 可选：一张 command-table，或 listof command-group（多 scope）
 ;;;   command-scope 单张 command-table 的 scope（默认 'global）
 ;;;
-;;; 插件只 require editor/api.rkt；不直接 require engine / hooks 实现。
+;;; 插件只 require editor/api/*；不直接 require engine / hooks 实现。
 ;;; 这里为了让插件定义 hook，允许 require editor/hooks.rkt 的公开构造器。
 
 (require "../core/command/api.rkt"
@@ -150,7 +150,7 @@
   (for/fold ([h (hash)]) ([p (in-list plugins)])
     (hash-set h (plugin-id p) (plugin-state p))))
 
-;; 插件声明的 view-id / panel-id -> command scope；host 不再硬编码具体面板常量。
+;; 插件声明的 view-id / pane-id -> command scope；host 不再硬编码具体面板常量。
 (define (plugins->view-scopes plugins)
   (for/fold ([h (hash)]) ([p (in-list plugins)])
     (for/fold ([h h]) ([(k scope) (in-hash (plugin-view-scopes p))])

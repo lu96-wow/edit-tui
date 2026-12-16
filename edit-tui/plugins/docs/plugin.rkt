@@ -6,11 +6,18 @@
          racket/string
          (only-in setup/dirs get-doc-search-dirs)
          "../../core/command/api.rkt"
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/layout.rkt"
+         "../../editor/api/runtime.rkt"
+         "../../editor/api/edit.rkt"
          "../../lang/racket/api.rkt"
          (only-in "../../lang/c/api.rkt"
                   c-docs-lines c-identifier-at)
          "model.rkt"
+         "bracket-word.rkt"
          "api.rkt")
 
 (provide make-docs-plugin)
@@ -122,6 +129,8 @@
              (missing-docs-lines ctx binding mods))))))
 
 (define (handle-docs-job ed state ps ev)
+  (define (finish ps*)
+    (values state (docs-state-apply-pending-auto-lock ps*) '()))
   (cond
     [(not (eq? (job-result-event-kind ev) 'docs)) (values state ps '())]
     [(not (docs-state? ps)) (values state ps '())]
@@ -132,11 +141,11 @@
         (values state ps '())]
        ;; 查询失败：已有内容时保持原内容，不把当前文档替换成错误/缺失信息。
        [(job-error? result)
-        (values state (docs-state-fail-query ps) '())]
+        (finish (docs-state-fail-query ps))]
        [(not (and (list? result) (andmap string? result)))
-        (values state (docs-state-fail-query ps) '())]
+        (finish (docs-state-fail-query ps))]
        [(docs-result-missing? result)
-        (values state (docs-state-fail-query ps result) '())]
+        (finish (docs-state-fail-query ps result))]
        [else
         (define prev-lines
           (if (docs-state-pending-display? ps)
@@ -145,37 +154,76 @@
         (cond
           ;; 结果与之前内容一致：不重复入队，不刷新内容，也不重置滚动位置。
           [(equal? result prev-lines)
-           (values state (docs-state-restore-pending ps) '())]
+           (finish (docs-state-restore-pending ps))]
           [else
            (define display? (docs-state-pending-show-result? ps))
-           (define ps* (docs-history-add ps result display?))
+           (define ps* (docs-state-apply-pending-auto-lock
+                        (docs-history-add ps result display?)))
            (when display?
              (editor-set-view-cursor! ed (docs-state-view ps*) 0 #:column 0)
              (editor-ensure! ed state (docs-state-view ps*)))
            (values state ps* '())])])]))
 
-(define (sync-docs! ed state ps)
+;; C-d f 的自动锁定跟随编辑器光标：光标离开括号范围后解锁。
+;; 焦点在 docs / 其它面板时不把焦点 view 当成编辑器光标，保持锁定。
+(define (prune-auto-locks ed state ps)
   (cond
-    [(not (docs-state? ps)) (values state ps)]
-    [(not (docs-visible? state ps)) (values state ps)]
-    [(= (docs-state-synced-rev ps) (docs-state-content-rev ps))
+    [(not (docs-state? ps)) ps]
+    [(not (eq? (editor-focus-pane-kind state) 'editor)) ps]
+    [else
+     (define vid (editor-focus-view-id state))
+     (define did (and vid (editor-view-doc-id ed vid)))
+     (define line (and vid (editor-view-point-line ed vid)))
+     (define col (and vid (editor-view-point-column ed vid)))
+     (docs-state-prune-auto-locks ps vid did line col)]))
+
+(define (sync-docs! ed state ps)
+  (define ps0 (prune-auto-locks ed state ps))
+  (cond
+    [(not (docs-state? ps0)) (values state ps0)]
+    [(not (docs-visible? state ps0)) (values state ps0)]
+    [(= (docs-state-synced-rev ps0) (docs-state-content-rev ps0))
      ;; 内容没变：直接跳过 set-view-content，避免每帧重复比较 / 刷新。
-     (values state ps)]
+     (values state ps0)]
     [else
      (editor-set-view-content! ed
-                              (docs-state-view ps)
-                              (docs-state-lines ps)
-                              (docs-state-faces ps))
+                              (docs-state-view ps0)
+                              (docs-state-lines ps0)
+                              (docs-state-faces ps0))
      (values state
-             (struct-copy docs-state ps
-                          [synced-rev (docs-state-content-rev ps)]))]))
+             (struct-copy docs-state ps0
+                          [synced-rev (docs-state-content-rev ps0)]))]))
 
 (define (toggle-command ed state ps)
-  (define-values (state* actions) (editor-toggle-panel! ed state 'docs))
+  (define-values (state* actions) (editor-toggle-pane! ed state 'docs))
   (values state* ps actions))
 
 (define (show-identifier-command ed state ps)
   (docs-lookup-current-word! ed state ps))
+
+;; C-d f：查询当前最内层括号里的第一个词，并锁定 docs；锁定绑定到该括号范围，
+;; 光标移出范围后自动取消。
+(define (bracket-word-command ed state ps)
+  (define vid (editor-focus-view-id state))
+  (define did (and vid (editor-view-doc-id ed vid)))
+  (define text (and vid (editor-view-text ed vid)))
+  (define line (and vid (editor-view-point-line ed vid)))
+  (define col (and vid (editor-view-point-column ed vid)))
+  (define mode (or (and did (state-doc-mode state did)) 'text))
+  (define hit (and text line col (bracket-word-at text mode line col)))
+  (cond
+    [(not hit)
+     (values (state-with-flash state "docs: no bracket word") ps '())]
+    [(not (docs-visible? state ps))
+     (values (state-with-flash state "docs: hidden") ps '())]
+    [else
+     (define word (bracket-word-word hit))
+     (define-values (state1 ps1 actions)
+       (docs-show-name! ed state ps word #:force? #t))
+     (define lock (docs-auto-lock vid did
+                                  (bracket-word-open hit)
+                                  (bracket-word-close hit)))
+     (values state1 (docs-state-set-pending-auto-lock ps1 lock) actions)]))
 
 (define (step-docs-command ed state ps step)
   (cond
@@ -218,10 +266,10 @@
                 ps*
                 '())])]))
 
-(define (make-docs-plugin #:view vid #:panel-id [panel-id 'docs])
+(define (make-docs-plugin #:view vid #:pane-id [pane-id 'docs])
   (make-plugin
    #:id 'docs
-   #:state (empty-docs-state vid panel-id)
+   #:state (empty-docs-state vid pane-id)
    #:view-scopes (hash vid 'docs)
    #:sync sync-docs!
    #:services (list (service 'docs docs-service))
@@ -233,4 +281,5 @@
     [(key 'd 'ctrl) (key 'left) prev-docs-command]
     [(key 'd 'ctrl) (key 'right) next-docs-command]
     [(key 'd 'ctrl) (key 'l) lock-docs-command]
-    [(key 'd 'ctrl) (key 'w) show-identifier-command])))
+    [(key 'd 'ctrl) (key 'w) show-identifier-command]
+    [(key 'd 'ctrl) (key 'f) bracket-word-command])))

@@ -11,7 +11,7 @@
          "../features/input/api.rkt")
 
 (define input-seed
-  (make-input-state #:panel-id 'status #:status-view 2 #:input-view 5))
+  (make-input-state #:pane-id 'status #:status-view 2 #:input-view 5))
 
 (define base (make-app-state #:input input-seed))
 (check-true (input-state? (state-input base)))

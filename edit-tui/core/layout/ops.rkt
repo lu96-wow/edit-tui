@@ -10,9 +10,9 @@
 ;;; 具体配置由宿主选择（config/layout/default.rkt）并传进来。
 
 (require racket/list
-         "../../../core/view/base/rect.rkt"
+         (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
          "config.rkt"
-         "../panel/model.rkt"
+         "../pane/model.rkt"
          "tree.rkt"
          "solve.rkt")
 
@@ -25,21 +25,21 @@
  remove-leaf
  direction->axis
  tree-has-leaf?
- panel-focusable?
+ pane-focusable?
  first-focusable-in-node
- first-focusable-panel-id
+ first-focusable-pane-id
  sibling-path
  layout-focus-fallback
  insert-node
  layout-split
- layout-panel-attach
- layout-panel-remove
- layout-panel-clear-content
- layout-panel-set-fixed
- layout-panel-resize
+ layout-pane-attach
+ layout-pane-remove
+ layout-pane-clear-content
+ layout-pane-set-fixed
+ layout-pane-resize
  visible-children
- panel-min-size
- panel-max-size
+ pane-min-size
+ pane-max-size
  node-min-size
  node-max-size
  seam-bounds
@@ -49,9 +49,9 @@
  layout-seam-drag-move
  parent-rect-for
  axis-size
- layout-panel-hide
+ layout-pane-hide
  restore-ratio
- layout-panel-show
+ layout-pane-show
  layout-validate
  layout-valid?)
 
@@ -67,9 +67,9 @@
      (define ls (split-left n))
      (define rs (split-right n))
      (cond
-       [(and (leaf? ls) (equal? (leaf-panel-id ls) id))
+       [(and (leaf? ls) (equal? (leaf-pane-id ls) id))
         (values n 'left)]
-       [(and (leaf? rs) (equal? (leaf-panel-id rs) id))
+       [(and (leaf? rs) (equal? (leaf-pane-id rs) id))
         (values n 'right)]
        [else
         (define-values (p side) (find-parent-split ls id))
@@ -80,7 +80,7 @@
 (define (replace-leaf n id replacement)
   (cond
     [(not n) #f]
-    [(leaf? n) (if (equal? (leaf-panel-id n) id) replacement n)]
+    [(leaf? n) (if (equal? (leaf-pane-id n) id) replacement n)]
     [else (split (split-id n) (split-axis n)
                  (replace-leaf (split-left n) id replacement)
                  (replace-leaf (split-right n) id replacement)
@@ -111,7 +111,7 @@
   (cond
     [(not n) (values #f #f #f)]
     [(leaf? n)
-     (if (equal? (leaf-panel-id n) id)
+     (if (equal? (leaf-pane-id n) id)
          (values #f #t #t)
          (values n #f #f))]
     [else
@@ -138,28 +138,28 @@
 (define (tree-has-leaf? n id)
   (cond
     [(not n) #f]
-    [(leaf? n) (equal? (leaf-panel-id n) id)]
+    [(leaf? n) (equal? (leaf-pane-id n) id)]
     [else (or (tree-has-leaf? (split-left n) id)
               (tree-has-leaf? (split-right n) id))]))
 
 ;;; ════════════════ 焦点回退 ════════════════
 
-(define (panel-focusable? l config id)
-  (define p (layout-panel l id))
+(define (pane-focusable? l config id)
+  (define p (layout-pane l id))
   (and p
-       (panel-visible? p)
-       (config-panel-focusable? config (panel-kind p))))
+       (pane-visible? p)
+       (config-pane-focusable? config (pane-kind p))))
 
 (define (first-focusable-in-node l config n)
   (cond
     [(not n) #f]
     [(leaf? n)
-     (define id (leaf-panel-id n))
-     (and (panel-focusable? l config id) id)]
+     (define id (leaf-pane-id n))
+     (and (pane-focusable? l config id) id)]
     [else (or (first-focusable-in-node l config (split-left n))
               (first-focusable-in-node l config (split-right n)))]))
 
-(define (first-focusable-panel-id l config)
+(define (first-focusable-pane-id l config)
   (first-focusable-in-node l config (layout-root l)))
 
 ;; 从内到外的兄弟节点：先父 split 的兄弟，再更上层。
@@ -175,70 +175,70 @@
        [(tree-has-leaf? r id) (cons l (sibling-path r id))]
        [else '()])]))
 
-;; 失去焦点的 panel：兄弟子树优先，然后逐层向上，最后第一个可聚焦 panel。
+;; 失去焦点的 pane：兄弟子树优先，然后逐层向上，最后第一个可聚焦 pane。
 (define (layout-focus-fallback l config id)
   (or (for/or ([n (in-list (sibling-path (layout-root l) id))])
         (first-focusable-in-node l config n))
-      (first-focusable-panel-id l config)))
+      (first-focusable-pane-id l config)))
 
 
 ;; → (values layout' split-id|#f ok?)
-(define (insert-node l target-id dir new-panel #:ratio [ratio 1/2])
-  (define target-panel (layout-panel l target-id))
+(define (insert-node l target-id dir new-pane #:ratio [ratio 1/2])
+  (define target-pane (layout-pane l target-id))
   (cond
-    [(not target-panel) (values l #f #f)]
+    [(not target-pane) (values l #f #f)]
     [(not (tree-has-leaf? (layout-root l) target-id)) (values l #f #f)]
-    [(not (panel-visible? target-panel)) (values l #f #f)]
-    [(layout-panel l (panel-id new-panel))
-     (error 'layout-panel-attach "panel id 已存在：~a" (panel-id new-panel))]
+    [(not (pane-visible? target-pane)) (values l #f #f)]
+    [(layout-pane l (pane-id new-pane))
+     (error 'layout-pane-attach "pane id 已存在：~a" (pane-id new-pane))]
     [else
      (define-values (axis new-first?) (direction->axis dir))
      (define sid (layout-next-split-id l))
      (define old-leaf (leaf target-id))
-     (define new-leaf (leaf (panel-id new-panel)))
+     (define new-leaf (leaf (pane-id new-pane)))
      (define node (if new-first?
                       (split sid axis new-leaf old-leaf ratio)
                       (split sid axis old-leaf new-leaf ratio)))
      (define l1 (struct-copy layout l
                              [root (replace-leaf (layout-root l) target-id node)]
-                             [panel-map (hash-set (layout-panel-map l)
-                                                  (panel-id new-panel) new-panel)]
+                             [pane-map (hash-set (layout-pane-map l)
+                                                  (pane-id new-pane) new-pane)]
                              [next-split-id (add1 sid)]))
      (values l1 sid #t)]))
 
-(define (layout-split l target-id dir new-panel-id
+(define (layout-split l target-id dir new-pane-id
                       #:ratio [ratio 1/2]
                       #:config config)
-  (define target (layout-panel l target-id))
+  (define target (layout-pane l target-id))
   (cond
     [(not target) (values l #f)]
-    [(not (config-panel-splittable? config (panel-kind target))) (values l #f)]
-    [(panel-hidden? target) (values l #f)]
+    [(not (config-pane-splittable? config (pane-kind target))) (values l #f)]
+    [(pane-hidden? target) (values l #f)]
     [else
-     ;; 新 panel 与目标同 kind、空内容；固定尺寸不继承。
-     (define p (make-panel new-panel-id (panel-kind target)
+     ;; 新 pane 与目标同 kind、空内容；固定尺寸不继承。
+     (define p (make-pane new-pane-id (pane-kind target)
                            #:views '()
                            #:active #f
-                           #:borders (panel-borders target)
-                           #:face (panel-face target)
-                           #:weight (panel-weight target)))
+                           #:borders (pane-borders target)
+                           #:face (pane-face target)
+                           #:weight (pane-weight target)))
      (define-values (l* _sid ok?) (insert-node l target-id dir p #:ratio ratio))
      (values l* ok?)]))
 
-(define (layout-panel-attach l target-id dir p #:ratio [ratio 1/2])
+(define (layout-pane-attach l target-id dir p #:ratio [ratio 1/2])
   (define-values (l* _sid ok?) (insert-node l target-id dir p #:ratio ratio))
   (values l* ok?))
 
 ;;; ════════════════ 删除 / 清空 ════════════════
 
-(define (layout-panel-remove l id #:config config)
-  (define p (layout-panel l id))
+(define (layout-pane-remove l id #:config config)
+  (define p (layout-pane l id))
   (cond
     [(not p) (values l #f)]
-    [(not (config-panel-deletable? config (panel-kind p))) (values l #f)]
+    [(not (config-pane-deletable? config (pane-kind p))) (values l #f)]
     [else
      ;; fallback 必须在删除前从旧树算：删除后 id 已不在树里，
-     ;; sibling-path 找不到它的兄弟，焦点会错误地落到第一个 panel。
+     ;; sibling-path 找不到它的兄弟，焦点会错误地落到第一个 pane。
      (define fallback
        (and (equal? (layout-focus l) id)
             (layout-focus-fallback l config id)))
@@ -248,25 +248,25 @@
        [else
         (define l1 (struct-copy layout l
                                 [root root*]
-                                [panel-map (hash-remove (layout-panel-map l) id)]))
+                                [pane-map (hash-remove (layout-pane-map l) id)]))
         (define l2
           (if fallback
               (layout-set-focus l1 fallback)
               l1))
         (values l2 #t)])]))
 
-;; 只清内容，不删 panel / split 关系。用于“最后一个 editor 关掉”。
-(define (layout-panel-clear-content l id)
-  (layout-panel-update l id
-                       (λ (p) (panel-set-views p '() #f))))
+;; 只清内容，不删 pane / split 关系。用于“最后一个 editor 关掉”。
+(define (layout-pane-clear-content l id)
+  (layout-pane-update l id
+                       (λ (p) (pane-set-views p '() #f))))
 
-(define (layout-panel-set-fixed l id axis value)
-  (define panel-axis (case axis
+(define (layout-pane-set-fixed l id axis value)
+  (define pane-axis (case axis
                        [(lr) 'w]
                        [(tb) 'h]
-                       [else (error 'layout-panel-set-fixed
+                       [else (error 'layout-pane-set-fixed
                                     "axis 要是 'lr 或 'tb：~a" axis)]))
-  (layout-panel-update l id (λ (p) (panel-set-fixed p panel-axis value))))
+  (layout-pane-update l id (λ (p) (pane-set-fixed p pane-axis value))))
 
 ;;; ════════════════ 尺寸限制 ════════════════
 
@@ -274,24 +274,24 @@
   (filter (λ (c) (layout-subtree-visible? l c))
           (list (split-left n) (split-right n))))
 
-(define (panel-min-size l config id axis)
-  (define p (layout-panel l id))
+(define (pane-min-size l config id axis)
+  (define p (layout-pane l id))
   (cond
-    [(or (not p) (not (panel-visible? p))) 0]
-    [else (panel-rule-min-size (config-panel-rule config (panel-kind p)) axis)]))
+    [(or (not p) (not (pane-visible? p))) 0]
+    [else (pane-rule-min-size (config-pane-rule config (pane-kind p)) axis)]))
 
-(define (panel-max-size l config id axis)
-  (define p (layout-panel l id))
+(define (pane-max-size l config id axis)
+  (define p (layout-pane l id))
   (cond
-    [(or (not p) (not (panel-visible? p))) #f]
-    [else (panel-rule-max-size (config-panel-rule config (panel-kind p)) axis)]))
+    [(or (not p) (not (pane-visible? p))) #f]
+    [else (pane-rule-max-size (config-pane-rule config (pane-kind p)) axis)]))
 
 ;; 子树沿某个轴的最小 / 最大格数。
 ;; 同轴 split：孩子加起来；垂直轴 split：取孩子的 max / min。
 (define (node-min-size l config n axis)
   (cond
     [(not n) 0]
-    [(leaf? n) (panel-min-size l config (leaf-panel-id n) axis)]
+    [(leaf? n) (pane-min-size l config (leaf-pane-id n) axis)]
     [else
      (define kids (visible-children l n))
      (cond
@@ -304,7 +304,7 @@
 (define (node-max-size l config n axis)
   (cond
     [(not n) #f]
-    [(leaf? n) (panel-max-size l config (leaf-panel-id n) axis)]
+    [(leaf? n) (pane-max-size l config (leaf-pane-id n) axis)]
     [else
      (define kids (visible-children l n))
      (cond
@@ -351,17 +351,17 @@
   (define axis (split-axis s))
   (case fixed-side
     [(left)
-     (layout-panel-set-fixed l (leaf-panel-id (split-left s)) axis new-left)]
+     (layout-pane-set-fixed l (leaf-pane-id (split-left s)) axis new-left)]
     [(right)
-     (layout-panel-set-fixed l (leaf-panel-id (split-right s))
+     (layout-pane-set-fixed l (leaf-pane-id (split-right s))
                              axis (- E new-left))]
     [else
      (layout-split-set-ratio l (split-id s) (/ new-left E))]))
 
 ;;; ════════════════ ratio / seam resize ════════════════
 
-;; 离目标 panel 最近的、同轴且两侧都可见的祖先 split。
-;; 隐藏 panel 所在的 split 不能调尺寸，要继续往上层找。
+;; 离目标 pane 最近的、同轴且两侧都可见的祖先 split。
+;; 隐藏 pane 所在的 split 不能调尺寸，要继续往上层找。
 ;; 返回 (cons split side)，side = 'left | 'right；没有则 #f。
 (define (find-ancestor-split l n id axis)
   (cond
@@ -385,13 +385,13 @@
                  (layout-subtree-visible? l right)
                  (cons n side)))])]))
 
-;; 调整焦点 panel 自己的尺寸：
+;; 调整焦点 pane 自己的尺寸：
 ;;   left  -> 变窄    right -> 变宽
 ;;   up    -> 变高    down  -> 变矮
 ;; 当前面板在 split 左侧时，接缝右移会增大它；在右侧时符号相反。
-(define (layout-panel-resize l area id dir #:config config #:step [step 1])
+(define (layout-pane-resize l area id dir #:config config #:step [step 1])
   (unless (and (exact? step) (integer? step) (positive? step))
-    (error 'layout-panel-resize "step 要是正整数：~a" step))
+    (error 'layout-pane-resize "step 要是正整数：~a" step))
   (define-values (axis amount)
     (case dir
       [(left)  (values 'lr (- step))]
@@ -399,7 +399,7 @@
       [(up)    (values 'tb step)]
       [(down)  (values 'tb (- step))]
       [else
-       (error 'layout-panel-resize
+       (error 'layout-pane-resize
               "dir 要是 left/right/up/down：~a" dir)]))
   (define hit (find-ancestor-split l (layout-root l) id axis))
   (cond
@@ -525,28 +525,28 @@
 (define (axis-size r axis)
   (axis-extent r axis))
 
-(define (layout-panel-hide l area id #:config config)
-  (define p (layout-panel l id))
+(define (layout-pane-hide l area id #:config config)
+  (define p (layout-pane l id))
   (cond
-    [(or (not p) (panel-hidden? p)) (values l #f)]
-    [(not (config-panel-hideable? config (panel-kind p))) (values l #f)]
+    [(or (not p) (pane-hidden? p)) (values l #f)]
+    [(not (config-pane-hideable? config (pane-kind p))) (values l #f)]
     [else
      (define pass (layout-solve l area))
-     (define r (hash-ref (layout-solution-panel-rects pass) id #f))
+     (define r (hash-ref (layout-solution-pane-rects pass) id #f))
      (cond
        [(not r) (values l #f)]
        [else
         (define pr (parent-rect-for l area id))
-        (define p* (panel-set-hidden p #t (restore r pr)))
+        (define p* (pane-set-hidden p #t (restore r pr)))
         (define l1 (struct-copy layout l
-                                [panel-map (hash-set (layout-panel-map l) id p*)]))
+                                [pane-map (hash-set (layout-pane-map l) id p*)]))
         (define l2 (if (equal? (layout-focus l1) id)
                        (layout-set-focus l1 (layout-focus-fallback l1 config id))
                        l1))
         (values l2 #t)])]))
 
 (define (restore-ratio p axis)
-  (define r (panel-restore p))
+  (define r (pane-restore p))
   (cond
     [(not r) 1/2]
     [else
@@ -558,14 +558,14 @@
          (/ old-S old-E)
          1/2)]))
 
-(define (layout-panel-show l area id #:config [config empty-layout-config])
-  (define p (layout-panel l id))
+(define (layout-pane-show l area id #:config [config empty-layout-config])
+  (define p (layout-pane l id))
   (cond
-    [(or (not p) (not (panel-hidden? p))) (values l #f)]
+    [(or (not p) (not (pane-hidden? p))) (values l #f)]
     [else
-     (define p* (panel-set-hidden p #f))
+     (define p* (pane-set-hidden p #f))
      (define l1 (struct-copy layout l
-                             [panel-map (hash-set (layout-panel-map l) id p*)]))
+                             [pane-map (hash-set (layout-pane-map l) id p*)]))
      (define-values (parent side) (find-parent-split (layout-root l1) id))
      (cond
        [(not parent) (values l1 #t)]
@@ -584,7 +584,7 @@
              [else
               (define lower (car b))
               (define upper (cdr b))
-              (define fixed (layout-panel-fixed-size l1 id axis))
+              (define fixed (layout-pane-fixed-size l1 id axis))
               (define desired-left
                 (if fixed
                     (if (eq? side 'left) fixed (- E fixed))
@@ -595,34 +595,34 @@
               (cond
                 [fixed
                  (define new-fixed (if (eq? side 'left) new-left (- E new-left)))
-                 (layout-panel-set-fixed l1 id axis new-fixed)]
+                 (layout-pane-set-fixed l1 id axis new-fixed)]
                 [else
                  (layout-split-set-ratio l1 (split-id parent) (/ new-left E))])])])])]))
 
 ;;; ════════════════ 校验 ════════════════
 
-;; 检查每个可见 panel 的当前 rect 是否满足 config 的 min / max。
-;; → (listof (list panel-id axis actual min max))
+;; 检查每个可见 pane 的当前 rect 是否满足 config 的 min / max。
+;; → (listof (list pane-id axis actual min max))
 (define (layout-validate l area config)
   (define pass (layout-solve l area))
   (append*
-   (for/list ([(id r) (in-hash (layout-solution-panel-rects pass))])
-     (define p (layout-panel l id))
-     (define rule (config-panel-rule config (panel-kind p)))
+   (for/list ([(id r) (in-hash (layout-solution-pane-rects pass))])
+     (define p (layout-pane l id))
+     (define rule (config-pane-rule config (pane-kind p)))
      (define w (rect-w r))
      (define h (rect-h r))
      (append
       (cond
-        [(< w (panel-rule-min-w rule))
-         (list (list id 'w w (panel-rule-min-w rule) (panel-rule-max-w rule)))]
-        [(and (panel-rule-max-w rule) (> w (panel-rule-max-w rule)))
-         (list (list id 'w w (panel-rule-min-w rule) (panel-rule-max-w rule)))]
+        [(< w (pane-rule-min-w rule))
+         (list (list id 'w w (pane-rule-min-w rule) (pane-rule-max-w rule)))]
+        [(and (pane-rule-max-w rule) (> w (pane-rule-max-w rule)))
+         (list (list id 'w w (pane-rule-min-w rule) (pane-rule-max-w rule)))]
         [else '()])
       (cond
-        [(< h (panel-rule-min-h rule))
-         (list (list id 'h h (panel-rule-min-h rule) (panel-rule-max-h rule)))]
-        [(and (panel-rule-max-h rule) (> h (panel-rule-max-h rule)))
-         (list (list id 'h h (panel-rule-min-h rule) (panel-rule-max-h rule)))]
+        [(< h (pane-rule-min-h rule))
+         (list (list id 'h h (pane-rule-min-h rule) (pane-rule-max-h rule)))]
+        [(and (pane-rule-max-h rule) (> h (pane-rule-max-h rule)))
+         (list (list id 'h h (pane-rule-min-h rule) (pane-rule-max-h rule)))]
         [else '()])))))
 
 (define (layout-valid? l area config)

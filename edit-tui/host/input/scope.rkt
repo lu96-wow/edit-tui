@@ -2,8 +2,8 @@
 
 ;;; edit-tui/host/input/scope.rkt —— focus -> command scope
 ;;;
-;;; focus view / panel kind -> command scope：
-;;;   editor panel      -> 'editor（resource command-stack 由 dispatch 插入）
+;;; focus view / pane kind -> command scope：
+;;;   editor pane      -> 'editor（resource command-stack 由 dispatch 插入）
 ;;;   registered view   -> view-scopes 里的 scope（filetree / resources / docs）
 ;;;   其他              -> 'global
 ;;;
@@ -19,11 +19,11 @@
 
 (define (focus-command-scope state)
   (define vid (editor-focus-view-id state))
-  (define pid (editor-focus-panel-id state))
+  (define pid (editor-focus-pane-id state))
   (define scopes (state-view-scopes state))
   (or (and vid (hash-ref scopes vid #f))
       (and pid (hash-ref scopes pid #f))
-      (and (eq? (editor-focus-panel-kind state) 'editor) 'editor)
+      (and (eq? (editor-focus-pane-kind state) 'editor) 'editor)
       'global))
 
 

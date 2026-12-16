@@ -21,7 +21,7 @@
 
 ;; 鼠标点 sidebar 内容（root 下一行）。
 (define s2 (handle-editor-event ed s1 (mouse-event 'press 1 0)))
-(check-equal? (editor-focus-panel-kind s2) 'sidebar)
+(check-equal? (editor-focus-pane-kind s2) 'sidebar)
 
 ;; release 正常清理 drag。
 (define s3 (handle-editor-event ed s2 (mouse-event 'release 1 0)))
@@ -37,7 +37,7 @@
 (define s5 (handle-editor-event ed s4 (key-event (key 'x 'ctrl))))
 (check-true (pair? (state-pending s5)))
 (define s6 (handle-editor-event ed s5 (key-event (key 'right))))
-(check-equal? (editor-focus-panel-kind s6) 'editor)
+(check-equal? (editor-focus-pane-kind s6) 'editor)
 
 ;; editor 里打字正常插入。
 (define editor-vid (editor-focus-view-id s6))

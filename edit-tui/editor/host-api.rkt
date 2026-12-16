@@ -2,16 +2,29 @@
 
 ;;; edit-tui/editor/host-api.rkt —— 宿主装配面
 ;;;
-;;; 只有 host 能 require 这个文件。它比 editor/api.rkt 多出：
+;;; 只有 host 能 require 这个文件。它比 editor/api/* 多出：
 ;;;   · state / resource 的完整内部面（constructor、plugin-state 写回、resource 变更）
 ;;;   · job 账本 / job-result-event constructor
 ;;;   · engine 生命周期（创建 / 删除 buffer view）
 ;;;   · engine 原始 action（宿主调试 / 迁移期用；插件不要用）
 ;;;
-;;; 插件仍然只 require editor/api.rkt。
+;;; 插件只 require editor/api/* 中自己需要的能力模块。
 
-(require "api.rkt"
-         "../core/api.rkt"
+(require "api/value.rkt"
+         "api/state.rkt"
+         "api/resource.rkt"
+         "api/action.rkt"
+         "api/plugin.rkt"
+         "api/read.rkt"
+         "api/edit.rkt"
+         "api/view.rkt"
+         "api/derived.rkt"
+         "api/face.rkt"
+         "api/layout.rkt"
+         "api/runtime.rkt"
+         (only-in "../../rebuild/core/api/panel.rkt" panels-sync!)
+         (only-in "../../rebuild/core/api/render.rkt"
+                  render-display-patch render-display)
          "engine/api.rkt"
          "state.rkt"
          "resource.rkt"
@@ -25,7 +38,18 @@
          "plugin-runtime.rkt"
          "face-submit.rkt")
 
-(provide (all-from-out "api.rkt")
+(provide (all-from-out "api/value.rkt"
+                       "api/state.rkt"
+                       "api/resource.rkt"
+                       "api/action.rkt"
+                       "api/plugin.rkt"
+                       "api/read.rkt"
+                       "api/edit.rkt"
+                       "api/view.rkt"
+                       "api/derived.rkt"
+                       "api/face.rkt"
+                       "api/layout.rkt"
+                       "api/runtime.rkt")
          ;; State / resource 的完整内部面：constructor、plugin-states、写入口。
          (all-from-out "state.rkt")
          (all-from-out "resource.rkt")
@@ -47,7 +71,7 @@
          ;; host 用 face-submit 参数接入 host/face-jobs 的 worker。
          (all-from-out "face-submit.rkt")
 
-         ;; 渲染 / 尺寸同步：只有 host 使用
+         ;; 渲染 / 尺寸同步：只有 host 使用（panels-sync! 的是 core render panel）
          panels-sync!
          render-display-patch
          render-display

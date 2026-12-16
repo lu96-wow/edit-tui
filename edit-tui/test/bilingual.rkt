@@ -16,7 +16,7 @@
          "../host/close.rkt"
          "../host/layout.rkt"
          "../core/layout/api.rkt"
-         (only-in "../core/panel/api.rkt" panel-face)
+         (only-in "../core/pane/api.rkt" pane-face)
          "../plugins/bilingual/api.rkt"
          "fixture.rkt")
 
@@ -53,7 +53,7 @@
 (check-true (string-contains? (editor-doc-text ed mirror-did) "定义"))
 (check-true (string-contains? (editor-doc-text ed mirror-did) "映射"))
 (check-true (string-contains? (editor-doc-text ed mirror-did) "(main xs)"))
-(check-equal? (length (editor-visible-editor-panels state2)) 2)
+(check-equal? (length (editor-visible-editor-panes state2)) 2)
 ;; mirror 逐词沿用源的语法 / 同词 / 括号 face，而不是另一套 bilingual-* 颜色。
 (check-equal? (engine-view-face-at (editor-engine ed) mirror-did 2 1)
               (engine-view-face-at (editor-engine ed) source-vid 2 1))
@@ -62,13 +62,13 @@
 ;; 注释 / 普通 token 也复制源 face，避免 mirror 里注释变成普通文字色。
 (check-equal? (engine-view-face-at (editor-engine ed) mirror-did 4 4)
               (engine-view-face-at (editor-engine ed) source-vid 4 4))
-(define source-pid (editor-view-panel-id state2 source-vid))
-(define mirror-pid (editor-view-panel-id state2 mirror-vid))
+(define source-pid (editor-view-pane-id state2 source-vid))
+(define mirror-pid (editor-view-pane-id state2 mirror-vid))
 (check-not-equal? source-pid mirror-pid)
 ;; 焦点框由 core 画；bilingual 不再给 source / mirror panel 设置常驻边框色。
-(check-equal? (panel-face (layout-panel (state-layout state2) source-pid))
+(check-equal? (pane-face (layout-pane (state-layout state2) source-pid))
               'window-border)
-(check-equal? (panel-face (layout-panel (state-layout state2) mirror-pid))
+(check-equal? (pane-face (layout-pane (state-layout state2) mirror-pid))
               'window-border)
 
 ;; viewport 同步：mirror 作为 leader 时源行跟随。
@@ -130,7 +130,7 @@
 (check-true attached-mirror?)
 (define-values (state-detached _a-detached)
   (editor-close! ed state-mirror-focus))
-(check-false (editor-view-panel-id state-detached mirror-vid))
+(check-false (editor-view-pane-id state-detached mirror-vid))
 ;; panel 关了，但 mirror doc / pair 都还在。
 (check-not-false (engine-doc-kind (editor-engine ed) mirror-did))
 (check-not-false (bilingual-pair-for-source
@@ -145,11 +145,11 @@
 (define state-reattach
   (handle-editor-event ed state-source (key-event (key 'l 'alt))))
 (define state-reattach-sync (run-plugin-syncs ed state-reattach))
-(define mirror-pid-2 (editor-view-panel-id state-reattach-sync mirror-vid))
+(define mirror-pid-2 (editor-view-pane-id state-reattach-sync mirror-vid))
 (check-not-false mirror-pid-2)
 (check-not-equal? mirror-pid-2
-                  (editor-view-panel-id state-reattach-sync source-vid))
-(check-equal? (panel-face (layout-panel (state-layout state-reattach-sync)
+                  (editor-view-pane-id state-reattach-sync source-vid))
+(check-equal? (pane-face (layout-pane (state-layout state-reattach-sync)
                                        mirror-pid-2))
               'window-border)
 (check-equal? (editor-doc-text ed mirror-did) mirror-text7)
@@ -187,8 +187,8 @@
 (check-false (engine-doc-kind (editor-engine ed) mirror-did))
 (check-false (bilingual-pair-for-source (state-plugin-state state8 'bilingual)
                                         source-did))
-(check-equal? (length (editor-visible-editor-panels state8)) 1)
-(check-equal? (panel-face (layout-panel (state-layout state8) 'editor))
+(check-equal? (length (editor-visible-editor-panes state8)) 1)
+(check-equal? (pane-face (layout-pane (state-layout state8) 'editor))
               'window-border)
 
 ;;; ════════════════ M-l 只对 Racket buffer 生效 ════════════════

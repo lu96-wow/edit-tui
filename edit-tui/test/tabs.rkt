@@ -7,7 +7,7 @@
          racket/path
          "../editor/host-api.rkt"
          "../core/layout/api.rkt"
-         (prefix-in p: "../core/panel/api.rkt")
+         (prefix-in p: "../core/pane/api.rkt")
          "../edit.rkt"
          "fixture.rkt"
          "../features/input/api.rkt"
@@ -27,13 +27,12 @@
 
 ;; split 只创建空 panel：不新建 view，也不复用源 panel 的 view。
 (define-values (s-split _a1) (editor-split! ed s0 'right))
-(define empty-panel-id (editor-focus-panel-id s-split))
+(define empty-panel-id (editor-focus-pane-id s-split))
 (check-not-equal? empty-panel-id 'editor)
 (check-false (editor-focus-view-id s-split))
-(define editor-r (state-resource-for-doc s-split 1))
-(check-equal? (length (resource-views editor-r)) 1)
-(check-equal? (length (p:panel-views
-                       (layout-panel (state-layout s-split) empty-panel-id)))
+(check-equal? (length (editor-view-ids-for-doc ed 1)) 1)
+(check-equal? (length (p:pane-views
+                       (layout-pane (state-layout s-split) empty-panel-id)))
               0)
 
 ;; 打开两个文件并放进当前空 panel，形成两个 tab。
@@ -42,8 +41,8 @@
 (define vid1 (editor-placement-view-id s1))
 (define-values (s2 _a3) (editor-placement-commit ed s1))
 (check-equal? (editor-focus-view-id s2) vid1)
-(define panel-id (editor-focus-panel-id s2))
-(check-equal? (length (p:panel-views (layout-panel (state-layout s2) panel-id)))
+(define pane-id (editor-focus-pane-id s2))
+(check-equal? (length (p:pane-views (layout-pane (state-layout s2) pane-id)))
               1)
 
 (define f2 (make-file "two.txt" "two"))
@@ -51,7 +50,7 @@
 (define vid2 (editor-placement-view-id s3))
 (define-values (s4 _a4) (editor-placement-commit ed s3))
 (check-equal? (editor-focus-view-id s4) vid2)
-(check-equal? (length (p:panel-views (layout-panel (state-layout s4) panel-id)))
+(check-equal? (length (p:pane-views (layout-pane (state-layout s4) pane-id)))
               2)
 
 ;; C-x p / C-x n 切 tab。
@@ -63,7 +62,7 @@
 ;; close buffer（clean）：删 resource / view，panel active 回到另一个 view。
 (define-values (s7 _a7) (editor-cycle-editor-view! ed s6 -1))
 (define-values (s8 _a8) (editor-close-buffer-command ed s7))
-(check-false (state-resource-for-view s8 vid1))
+(check-false (editor-resource-for-view ed s8 vid1))
 (check-false (engine-view-object (editor-engine ed) vid1))
 (check-equal? (editor-focus-view-id s8) vid2)
 
@@ -75,7 +74,7 @@
 (define-values (s10a _a11) (editor-input-insert s10 "n"))
 (define-values (s11 _a12) (editor-input-submit! ed s10a))
 (check-false (editor-input-active? s11))
-(check-false (state-resource-for-view s11 vid2))
+(check-false (editor-resource-for-view ed s11 vid2))
 (check-equal? (file->string f2) "two")
 
 ;; dirty close + y：保存后关闭。
@@ -87,7 +86,7 @@
 (define-values (s15 _a16) (editor-close-buffer-command ed s14))
 (define-values (s15a _a17) (editor-input-insert s15 "y"))
 (define-values (s16 _a18) (editor-input-submit! ed s15a))
-(check-false (state-resource-for-view s16 vid3))
+(check-false (editor-resource-for-view ed s16 vid3))
 (check-true (string-contains? (file->string f3) "!"))
 
 (delete-directory/files root)

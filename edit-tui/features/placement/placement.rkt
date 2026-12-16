@@ -1,10 +1,10 @@
 #lang racket
 
-;;; edit-tui/features/placement/placement.rkt —— 把 view 放进目标 editor panel
+;;; edit-tui/features/placement/placement.rkt —— 把 view 放进目标 editor pane
 ;;;
 ;;; 旧行为：
 ;;;   打开新文件 / 已打开但 detached 的 view -> placement
-;;;   ↑←→↓ 在 editor panel 之间移动焦点
+;;;   ↑←→↓ 在 editor pane 之间移动焦点
 ;;;   Enter 放入当前焦点 editor
 ;;;   鼠标点 editor 也可放入
 ;;;   Esc 取消
@@ -16,8 +16,9 @@
          "../../core/layout/api.rkt"
          "../../core/focus/api.rkt"
          "../../core/projection/api.rkt"
-         (prefix-in p: "../../core/panel/api.rkt")
-         "../../editor/api.rkt")
+         (prefix-in p: "../../core/pane/api.rkt")
+         "../../editor/api/state.rkt"
+         "../../editor/api/layout.rkt")
 
 (provide editor-placement-active?
          editor-placement-view-id
@@ -26,7 +27,7 @@
          editor-placement-commit
          editor-placement-focus!
          editor-placement-mouse!
-         editor-place-into-panel!
+         editor-place-into-pane!
          placement-command-table)
 
 (define (editor-placement-active? state)
@@ -35,24 +36,24 @@
 (define (editor-placement-view-id state)
   (state-placement state))
 
-(define (first-editor-panel state)
-  (for/first ([pid (in-list (or (editor-visible-editor-panels state) '()))])
+(define (first-editor-pane state)
+  (for/first ([pid (in-list (or (editor-visible-editor-panes state) '()))])
     pid))
 
 (define (focus-first-editor state)
-  (define pid (first-editor-panel state))
+  (define pid (first-editor-pane state))
   (cond
     [(not pid) state]
     [else
      (state-with-layout
       state (layout-set-focus (state-layout state) pid))]))
 
-;; 开始 placement：view-id 已经在 engine 里，但还没挂到 panel。
+;; 开始 placement：view-id 已经在 engine 里，但还没挂到 pane。
 (define (editor-placement-start state vid)
   (define state1
     (state-with-pending
      (state-with-placement state vid) '()))
-  (if (eq? (editor-focus-panel-kind state1) 'editor)
+  (if (eq? (editor-focus-pane-kind state1) 'editor)
       state1
       (focus-first-editor state1)))
 
@@ -62,13 +63,13 @@
            "placement cancelled")
           '()))
 
-;; 把 view 加入目标 panel，并让该 view 成为 active。
-(define (editor-place-into-panel! ed state pid vid)
+;; 把 view 加入目标 pane，并让该 view 成为 active。
+(define (editor-place-into-pane! ed state pid vid)
   (define l (state-layout state))
-  (define-values (l* ok?) (layout-panel-add-view l pid vid))
+  (define-values (l* ok?) (layout-pane-add-view l pid vid))
   (cond
     [(not ok?)
-     (values (state-with-flash state "place: target panel missing") #f)]
+     (values (state-with-flash state "place: target pane missing") #f)]
     [else
      (define l** (layout-set-focus l* pid))
      (values (state-with-flash
@@ -77,20 +78,20 @@
               "view placed")
              #t)]))
 
-(define (target-editor-panel state)
-  (define focus (editor-focus-panel state))
+(define (target-editor-pane state)
+  (define focus (editor-focus-pane state))
   (cond
-    [(and focus (eq? (p:panel-kind focus) 'editor)) (p:panel-id focus)]
-    [else (first-editor-panel state)]))
+    [(and focus (eq? (p:pane-kind focus) 'editor)) (p:pane-id focus)]
+    [else (first-editor-pane state)]))
 
 (define (editor-placement-commit ed state)
   (define vid (editor-placement-view-id state))
-  (define pid (target-editor-panel state))
+  (define pid (target-editor-pane state))
   (cond
     [(not vid) (values state '())]
-    [(not pid) (values (state-with-flash state "place: no editor panel") '())]
+    [(not pid) (values (state-with-flash state "place: no editor pane") '())]
     [else
-     (define-values (state* ok?) (editor-place-into-panel! ed state pid vid))
+     (define-values (state* ok?) (editor-place-into-pane! ed state pid vid))
      (values state* '())]))
 
 (define (next-editor-in-direction state from dir)
@@ -102,11 +103,11 @@
     (cond
       [(not next) #f]
       [(memv next seen) #f]
-      [(eq? (p:panel-kind (layout-panel l next)) 'editor) next]
+      [(eq? (p:pane-kind (layout-pane l next)) 'editor) next]
       [else (loop next (cons next seen))])))
 
 (define (editor-placement-focus! ed state dir)
-  (define from (editor-focus-panel-id state))
+  (define from (editor-focus-pane-id state))
   (define to (next-editor-in-direction state from dir))
   (cond
     [to (values (state-with-layout
@@ -116,7 +117,7 @@
     [else (values (state-with-flash state (format "place: no editor to the ~a" dir))
                   '())]))
 
-;; 鼠标：placement 中点到 editor panel 就放入；返回 handled?。
+;; 鼠标：placement 中点到 editor pane 就放入；返回 handled?。
 (define (editor-placement-mouse! ed state row col)
   (define l (state-layout state))
   (define area (state-screen state))
@@ -124,12 +125,12 @@
     [(or (not l) (not area)) (values state '() #f)]
     [else
      (define h (layout-hit l area row col))
-     (define pid (hit-panel-id h))
-     (define p (and pid (layout-panel l pid)))
+     (define pid (hit-pane-id h))
+     (define p (and pid (layout-pane l pid)))
      (cond
-       [(and p (eq? (p:panel-kind p) 'editor) (editor-placement-view-id state))
+       [(and p (eq? (p:pane-kind p) 'editor) (editor-placement-view-id state))
         (define-values (state* ok?)
-          (editor-place-into-panel! ed state pid (editor-placement-view-id state)))
+          (editor-place-into-pane! ed state pid (editor-placement-view-id state)))
         (values state* '() ok?)]
        [else (values state '() #f)])]))
 

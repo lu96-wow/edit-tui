@@ -24,11 +24,11 @@
   (command-table-stack-from-tables
    (list (keys [(key 't 'ctrl) (insert-command text)]))))
 
-(define r1 (make-resource 1 1 #f "a.txt" (list 1) 'text 0
+(define r1 (make-resource 1 1 #f "a.txt" 'text 0
                           #:command-stack (custom-stack "A")))
-(define r2 (make-resource 2 2 #f "b.txt" (list 2) 'text 0
+(define r2 (make-resource 2 2 #f "b.txt" 'text 0
                           #:command-stack (custom-stack "B")))
-(define r3 (make-resource 6 6 #f "c.rkt" (list 6) 'racket 0))
+(define r3 (make-resource 6 6 #f "c.rkt" 'racket 0))
 
 (define mode-plugin
   (make-plugin
@@ -42,11 +42,11 @@
 
 (define layout0 (make-editor-layout #:editor-view 1))
 (define-values (layout0b _ok0b?)
-  (layout-panel-add-view layout0 'editor 2))
+  (layout-pane-add-view layout0 'editor 2))
 (define-values (layout1* _ok?)
-  (layout-panel-add-view layout0b 'editor 6))
+  (layout-pane-add-view layout0b 'editor 6))
 (define-values (layout1 _ok1?)
-  (layout-panel-set-active-view layout1* 'editor 1))
+  (layout-pane-set-active-view layout1* 'editor 1))
 (define state0
   (make-app-state #:screen (rect 0 0 40 10)
                   #:layout layout1
@@ -67,7 +67,7 @@
 (check-not-equal? (state-flash s-text-l) "racket-key")
 
 ;; 同一个 panel 切到 active view 2 -> resource 2 的键表生效。
-(define-values (l2 _ok2?) (layout-panel-set-active-view
+(define-values (l2 _ok2?) (layout-pane-set-active-view
                            (state-layout s-a) 'editor 2))
 (define state2 (state-with-layout s-a l2))
 (define s-b (handle-editor-event ed state2 (key-event (key 't 'ctrl))))
@@ -75,7 +75,7 @@
 (check-equal? (engine-view-text engine 1) "A")
 
 ;; racket resource 使用 mode scope；同一个 panel 换 view 后立即生效。
-(define-values (l3 _ok3?) (layout-panel-set-active-view
+(define-values (l3 _ok3?) (layout-pane-set-active-view
                            (state-layout s-b) 'editor 6))
 (define state3 (state-with-layout s-b l3))
 (define s-racket (handle-editor-event ed state3 (key-event (key 'l 'ctrl))))

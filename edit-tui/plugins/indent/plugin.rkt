@@ -5,7 +5,10 @@
 ;;; Racket 复制当前行前导空白；C 在此基础上遇到上一行 { 时加一级。
 ;;; 其它文本只插入普通换行。
 
-(require "../../editor/api.rkt"
+(require "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/value.rkt"
          (only-in "../../lang/racket/api.rkt"
                   racket-indent-for-newline)
          (only-in "../../lang/c/api.rkt"

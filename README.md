@@ -209,6 +209,7 @@ M-d            查看光标处标识符文档
 C-d w          查询当前光标词的文档
 C-d ← / →      在文档队列中前 / 后切换
 C-d l          锁定 / 解锁当前文档
+C-d f          查询当前括号内第一个词并锁定（光标离开括号自动解锁）
 M-l            打开 / 关闭 Racket 双语对照
 C-e            显示 / 隐藏错误面板
 ```
@@ -283,7 +284,8 @@ racket edit-tui/test/filetree.rkt
 
 | 目录 | 内容 |
 |---|---|
-| `core/` | 文本引擎 + 渲染值：buffer / view / document / history / panel / screen |
+| `rebuild/core/` | 重构后的 core：文本引擎 + 渲染值：buffer / view / document / history / panel / screen |
+| `core/` | 旧 core 实现（仅作对照，运行时不再依赖） |
 | `edit-tui/` | TUI 应用：State + action、editor 操作面、布局、命令、插件、host |
 | `edit-tui/lang/` | 语言能力：Racket / C 的词法、着色、补全、文档 |
 | `edit-tui/plugins/` | 插件：配对、缩进、着色、文件树、资源、补全、文档、双语 |
@@ -293,7 +295,7 @@ racket edit-tui/test/filetree.rkt
 
 更多设计说明：
 
-- [`core/README.md`](core/README.md)：core 的设计决策、分层、写入口
+- [`rebuild/core/README.md`](rebuild/core/README.md)：core 的设计决策、分层、写入口
 - [`edit-tui/README.md`](edit-tui/README.md)：TUI 目录、数据流、API、完整键位
 - [`edit-tui/lang/README.md`](edit-tui/lang/README.md)：语言能力层约定
 - [`edit-tui/persist/DESIGN.md`](edit-tui/persist/DESIGN.md)：会话持久化设计

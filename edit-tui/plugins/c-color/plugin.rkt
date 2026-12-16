@@ -9,7 +9,13 @@
 ;;;
 ;;; 只处理 mode = 'c 的 user doc；其它文档完全不碰 face track。
 
-(require "../../editor/api.rkt"
+(require "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/face.rkt"
+         "../../editor/api/layout.rkt"
          "../../lang/c/api.rkt"
          "../../lang/shared/bracket.rkt"
          "../../core/face/api.rkt")

@@ -9,11 +9,13 @@
 ;;;   · 跑 after hooks
 ;;;   · 把 hook 返回的 plugin-state 写回 editor-state
 ;;;
-;;; 插件不直接调用 raw.rkt；它们注册 hook，或者通过 editor/api.rkt 调操作面。
+;;; 插件不直接调用 raw.rkt；它们注册 hook，或者通过 editor/api/* 调操作面。
 
 (require (only-in racket/list take drop)
          (only-in racket/string string-split string-join)
-         "../../core/api.rkt"
+         "../../../rebuild/core/api/value.rkt"
+         "../../../rebuild/core/api/buffer.rkt"
+         "../../../rebuild/core/api/view.rkt"
          "../engine/read.rkt"
          "../context.rkt"
          "../state.rkt"

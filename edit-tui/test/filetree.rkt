@@ -45,7 +45,7 @@
 
 ;; 焦点移到 sidebar 后 guard 为 true。
 (define-values (s2 _a2) (editor-focus! ed s1 'left))
-(check-equal? (editor-focus-panel-kind s2) 'sidebar)
+(check-equal? (editor-focus-pane-kind s2) 'sidebar)
 (check-true ((guarded-command-when-fn enter-cmd) ed s2 (ft-ps s2)))
 
 ;; 把 filetree 光标移到第一个文件行。
@@ -71,12 +71,12 @@
 (define path (open-file-action-path open-action))
 (define-values (s4 _more) (editor-open-file! ed s3 path))
 (check-true (editor-placement-active? s4))
-(check-equal? (editor-focus-panel-kind s4) 'editor)
+(check-equal? (editor-focus-pane-kind s4) 'editor)
 
 ;; placement 提交后视图进入 editor panel。
 (define-values (s5 _more2) (editor-placement-commit ed s4))
 (check-false (editor-placement-active? s5))
-(check-equal? (editor-focus-panel-kind s5) 'editor)
+(check-equal? (editor-focus-pane-kind s5) 'editor)
 (define vid (editor-focus-view-id s5))
 (check-not-false vid)
 (check-equal? (engine-view-text (editor-engine ed) vid)

@@ -5,8 +5,8 @@
 ;;; viewport 是 view 属性，不属于某个文档种类；行列同步只改视口锚点，
 ;;; 不改文本 / history / changes。
 
-(require "../../../core/editor.rkt"
-         "store.rkt")
+(require "../../../rebuild/core/api/view.rkt"
+         "read.rkt")
 
 (provide engine-set-view-anchor-point!
          engine-set-view-line-numbers!

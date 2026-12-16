@@ -20,7 +20,7 @@
                         #:plugins (list plugin)))
 (define layout (make-editor-layout #:editor-view 1))
 (define r (make-resource 1 1 (resource-normalize-path "test.rkt") "test"
-                         (list 1) 'racket (engine-doc-version engine 1)))
+                         'racket (engine-doc-version engine 1)))
 (define state (make-app-state #:plugin-states (plugins->states (list plugin))
                                  #:screen (rect 0 0 40 10)
                                  #:layout layout

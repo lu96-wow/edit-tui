@@ -22,7 +22,7 @@
 (define s-x (handle-editor-event ed s0 (key-event (key 'x 'ctrl))))
 (define s-help (handle-editor-event ed s-x (key-event (key 'h))))
 (check-equal? (editor-focus-view-id s-help) help-view-id)
-(check-equal? (editor-focus-panel-kind s-help) 'editor)
+(check-equal? (editor-focus-pane-kind s-help) 'editor)
 (check-equal? (state-flash s-help) "help opened")
 
 ;; 帮助 buffer 拒绝用户文本编辑。

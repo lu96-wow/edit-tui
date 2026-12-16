@@ -41,7 +41,7 @@
                   #:layout layout
                   #:layout-config default-layout-config
                   #:view-scopes (plugins->view-scopes (list filetree-plugin))
-                  #:input (make-input-state #:panel-id 'status
+                  #:input (make-input-state #:pane-id 'status
                                             #:status-view 2
                                             #:input-view 5)))
 

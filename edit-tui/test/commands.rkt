@@ -3,7 +3,7 @@
 ;;; 插件 commands 贡献：
 ;;;   · 插件 command-table 被拆成 command contribution
 ;;;   · host 从 registry 建 key -> ordered (owner . command) 表
-;;;   · 命令只拿自己的 plugin-state，通过 editor/api.rkt 操作 editor
+;;;   · 命令只拿自己的 plugin-state，通过 editor/api/* 操作 editor
 
 (require rackunit
          racket/string
@@ -19,7 +19,7 @@
 (define s1 (handle-editor-event ed state (key-event (key 'w 'ctrl))))
 (check-equal? (state-pending s1) (list (key 'w 'ctrl)))
 (define s-split (handle-editor-event ed s1 (key-event (key 'right))))
-(check-equal? (length (editor-visible-editor-panels s-split)) 2)
+(check-equal? (length (editor-visible-editor-panes s-split)) 2)
 
 ;; C-w c 进入持久 resize 模式；方向键单键连续调整，C-b 退出。
 (define s-cw-c
@@ -54,10 +54,10 @@
 (check-equal? (state-flash s-mode-exit) "mode exited")
 
 ;; 模式外 C-b 仍然是 sidebar 开关。
-(define sidebar-visible0 (editor-panel-visible? s-mode-exit 'filetree))
+(define sidebar-visible0 (editor-pane-visible? s-mode-exit 'filetree))
 (define s-cb-global
   (handle-editor-event ed s-mode-exit (key-event (key 'b 'ctrl))))
-(check-equal? (editor-panel-visible? s-cb-global 'filetree)
+(check-equal? (editor-pane-visible? s-cb-global 'filetree)
               (not sidebar-visible0))
 
 ;;; 1b. mode 表里的插件命令仍按 owner 写回 plugin-state。
@@ -282,7 +282,7 @@
   (handle-editor-event panel-ed panel-state (key-event (key 'w 'ctrl))))
 (define panel-closed
   (handle-editor-event panel-ed panel-cw (key-event (key 'd))))
-(check-equal? (length (editor-visible-editor-panels panel-closed)) 1)
+(check-equal? (length (editor-visible-editor-panes panel-closed)) 1)
 (check-false (editor-focus-view-id panel-closed))
 (check-not-false (engine-view-object (editor-engine panel-ed) 1))
 

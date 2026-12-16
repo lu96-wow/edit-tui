@@ -1,7 +1,7 @@
 #lang racket
 
 ;;; 新架构的边界检查：
-;;;   - 插件只 require editor/api.rkt（和 feature api），不摸 engine / raw / host
+;;;   - 插件只 require editor/api/* 能力模块（和 feature api），不摸 engine / raw / host
 ;;;   - engine 按能力拆分：read / user-write / ui-write / lifecycle
 ;;;   - raw 只用 user-write；surface 只用 read；ui-projection 只用 ui-write
 ;;;   - 插件面不导出 engine 生命周期 / engine-apply-user-action!
@@ -36,15 +36,16 @@
     "plugins/bilingual/plugin.rkt"))
 
 (for ([f (in-list plugin-files)])
-  ;; 插件只能经 editor/api.rkt 接触 editor；feature / lang api 是额外入口。
-  (check-true (regexp-match? #rx"editor/api\\.rkt" (src f)) f)
+  ;; 插件只能经 editor/api/* 能力模块接触 editor；feature / lang api 是额外入口。
+  (check-true (regexp-match? #rx"editor/api/" (src f)) f)
+  (check-false (requires-any? f #rx"editor/api\\.rkt") f)
   (check-false (requires-any? f #rx"\\.\\./editor/(engine|ops|host-api|context|hooks|state)") f)
   ;; 不允许绕过 editor/api 直接 require core 聚合面或 repo core 实现。
   (check-false (requires-any? f #rx"\\.\\./core/api\\.rkt") f)
-  (check-false (requires-any? f #rx"\\.\\./\\.\\./\\.\\./core/") f)
+  (check-false (requires-any? f #rx"\\.\\./\\.\\./\\.\\./(rebuild/)?core/") f)
   ;; 允许纯语言库 / face；不允许旧 edit-tui 的 editor / boot / host。
   (check-false
-   (requires-any? f #rx"\\.\\./\\.\\./edit-tui/(app|boot|host|render|edit|filetree|chrome|resources|core/(base|command|engine|focus|layout|panel|projection|resource))")
+   (requires-any? f #rx"\\.\\./\\.\\./edit-tui/(app|boot|host|render|edit|filetree|chrome|resources|core/(base|command|engine|focus|layout|pane|projection|resource))")
    f)
   (check-false (requires-any? f #rx"/host/") f))
 
@@ -62,7 +63,7 @@
 (check-false (requires-any? "editor/ops/surface.rkt" #rx"engine/(api|store|user-write|ui-write|lifecycle)\\.rkt")
              "editor/ops/surface.rkt")
 
-;; layout 只读；split 只建空 panel，不创建 view。
+;; layout 只读；split 只建空 pane，不创建 view。
 (check-true (requires-any? "editor/layout.rkt" #rx"engine/read\\.rkt")
             "editor/layout.rkt")
 (check-false (requires-any? "editor/layout.rkt" #rx"engine/lifecycle\\.rkt")
@@ -75,32 +76,37 @@
   (check-false (requires-any? f #rx"engine/(api|store)\\.rkt") f))
 
 ;; 插件面不导出 engine 生命周期 / engine-apply-view-action!。
-(define api-src (src "editor/api.rkt"))
-(check-false (regexp-match? #rx"make-engine" api-src) "editor/api.rkt")
-(check-false (regexp-match? #rx"engine-create-" api-src) "editor/api.rkt")
-(check-false (regexp-match? #rx"engine-apply-(view|user)-action!" api-src) "editor/api.rkt")
-(check-false (regexp-match? #rx"render-display-patch" api-src) "editor/api.rkt")
-(check-false (regexp-match? #rx"panels-sync!" api-src) "editor/api.rkt")
+(define api-files
+  (for/list ([p (in-directory (build-path root "editor/api"))]
+             #:when (regexp-match? #rx"\\.rkt$" (path->string p)))
+    (path->string (find-relative-path root p))))
+(define api-src
+  (string-join (for/list ([f (in-list api-files)]) (src f)) "\n"))
+(check-false (regexp-match? #rx"make-engine" api-src) "editor/api/*")
+(check-false (regexp-match? #rx"engine-create-" api-src) "editor/api/*")
+(check-false (regexp-match? #rx"engine-apply-(view|user)-action!" api-src) "editor/api/*")
+(check-false (regexp-match? #rx"render-display-patch" api-src) "editor/api/*")
+(check-false (regexp-match? #rx"panels-sync!" api-src) "editor/api/*")
 
 ;; 插件面不导出 plugin-state 写入口 / state constructor / resource 变更入口。
 (check-false (regexp-match? #rx"state-set-plugin-state" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"state-plugin-states" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"make-app-state" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"resources-(add|remove|set-)" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"make-resource" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 
 ;; 插件面不整包导出 context / hooks / layout，避免 engine / registry / mouse 泄漏。
 (check-false (regexp-match? #rx"\\(all-from-out \"context\\.rkt\\)" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"\\(all-from-out \"hooks\\.rkt\\)" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 (check-false (regexp-match? #rx"\\(all-from-out \"layout\\.rkt\\)" api-src)
-             "editor/api.rkt")
+             "editor/api/*")
 
 ;; host-api 才导出渲染 / 尺寸同步。
 (check-true (requires-any? "editor/host-api.rkt" #rx"panels-sync!")
@@ -159,9 +165,9 @@
                f))
 
 ;; 插件 API 不导出 host 编排函数。
-(define api-src2 (src "editor/api.rkt"))
-(check-false (regexp-match? #rx"run-plugin-" api-src2) "editor/api.rkt")
-(check-false (regexp-match? #rx"plugins->" api-src2) "editor/api.rkt")
+(define api-src2 api-src)
+(check-false (regexp-match? #rx"run-plugin-" api-src2) "editor/api/*")
+(check-false (regexp-match? #rx"plugins->" api-src2) "editor/api/*")
 
 ;; plugin.rkt 只做描述 / 聚合；执行器在 plugin-runtime.rkt。
 (check-true (requires-any? "editor/plugin-runtime.rkt" #rx"context\\.rkt")
@@ -169,7 +175,7 @@
 (check-true (requires-any? "editor/plugin-runtime.rkt" #rx"contributions\\.rkt")
             "editor/plugin-runtime.rkt")
 
-;; features 是 app/chrome 内部层：只经 editor/api.rkt，不 require
+;; features 是 app/chrome 内部层：只经 editor/api/*，不 require
 ;; editor/state.rkt / host / plugins / engine 实现。
 (define (features-rkt-files dir)
   (append*
@@ -180,7 +186,7 @@
   (check-false (requires-any? f #rx"(^|/)(host|plugins)/") f)
   (check-false (requires-any? f #rx"editor/(engine|ops|host-api|state)") f)
   ;; features 只碰 edit-tui/core 的纯值面，不直接 require repo core 实现。
-  (check-false (requires-any? f #rx"\\.\\./\\.\\./\\.\\./core/") f))
+  (check-false (requires-any? f #rx"\\.\\./\\.\\./\\.\\./(rebuild/)?core/") f))
 
 ;;; ════════════════════════════════════════════════════════════════
 ;;; lang 是共享能力层：不 require app / host / editor / plugins / features / repo core。
@@ -193,12 +199,42 @@
 
 (for ([f (in-list (rkt-files (build-path root "lang")))] )
   (check-false (requires-any? f #rx"\"\\.\\./(\\.\\./)*(app|host|editor|plugins|features)/") f)
-  (check-false (requires-any? f #rx"\"\\.\\./(\\.\\./)*core/") f))
+  (check-false (requires-any? f #rx"\"\\.\\./(\\.\\./)*(rebuild/)?core/") f))
 
 ;; 具体 app 布局装配不在 editor/layout.rkt。
 (check-false (requires-any? "editor/layout.rkt" #rx"make-editor-layout")
              "editor/layout.rkt")
 (check-false (regexp-match? #rx"'docs" (src "editor/layout.rkt"))
              "editor/layout.rkt")
+
+
+;;; ════════════════════════════════════════════════════════════════
+;;; layout pane / core render panel 命名边界：projection 必须显式前缀核心 render panel API。
+(check-true (requires-any? "core/projection/geometry.rkt" #rx"prefix-in r:.*rebuild/core/api/panel\\.rkt")
+            "core/projection/geometry.rkt")
+(check-true (requires-any? "core/projection/borders.rkt" #rx"prefix-in r:.*rebuild/core/api/panel\\.rkt")
+            "core/projection/borders.rkt")
+(check-false (directory-exists? (build-path root "core/panel"))
+             "edit-tui/core/panel removed (renamed to core/pane)")
+
+;;; engine store / editor context 的结构边界
+
+;; store 只做内部存储原语，不重新定义 read / lifecycle 的 engine-* 对外能力。
+(define store-src (src "editor/engine/store.rkt"))
+(check-false (regexp-match? #rx"\\(define \\(engine-" store-src)
+             "editor/engine/store.rkt")
+(check-true (regexp-match? #rx"\\(define \\(store-" store-src)
+            "editor/engine/store.rkt")
+(check-true (regexp-match? #rx"\\(define \\(engine-create-derived-buffer!" (src "editor/engine/lifecycle.rkt"))
+            "editor/engine/lifecycle.rkt")
+(check-true (regexp-match? #rx"\\(define \\(make-engine" (src "editor/engine/lifecycle.rkt"))
+            "editor/engine/lifecycle.rkt")
+
+;; editor 实例只保留 wiring；host-owned services / caches 在 host 子结构。
+(define context-src (src "editor/context.rkt"))
+(check-true (regexp-match? #rx"struct editor-services" context-src)
+            "editor/context.rkt")
+(check-true (regexp-match? #rx"editor-host" context-src)
+            "editor/context.rkt")
 
 (displayln "edit-tui/test/layers.rkt: ok")

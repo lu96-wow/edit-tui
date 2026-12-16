@@ -13,7 +13,11 @@
 ;;; 替换走 editor-replace-text!：程序化文本写、一个 undo step、进入 changes 流。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/edit.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/layout.rkt"
          "../input/api.rkt")
 
 (provide replace-open-prompt!

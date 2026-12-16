@@ -38,7 +38,7 @@
                         #:registry (make-hook-registry (plugins->hooks plugins))
                         #:plugins plugins))
 (define r (make-resource 1 1 (resource-normalize-path "test.rkt") "test"
-                         (list 1) 'racket (engine-doc-version engine 1)))
+                         'racket (engine-doc-version engine 1)))
 (define state
   (make-app-state
    #:plugin-states (plugins->states plugins)

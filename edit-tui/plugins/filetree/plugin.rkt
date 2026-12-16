@@ -23,7 +23,14 @@
          racket/path
          racket/string
          "../../core/command/api.rkt"
-         "../../editor/api.rkt")
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/action.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/layout.rkt"
+         "../../editor/api/runtime.rkt")
 
 (provide make-filetree-plugin
          (struct-out filetree-state)

@@ -9,9 +9,12 @@
 ;;; 这里调用 core/editor 的 view 操作；engine store / UI projection 不参与。
 
 (require racket/match
-         "../../../core/editor.rkt"
+         "../../../rebuild/core/api/value.rkt"
+         "../../../rebuild/core/api/buffer.rkt"
+         "../../../rebuild/core/api/view.rkt"
          "action.rkt"
-         "store.rkt")
+         "store.rkt"
+         "read.rkt")
 
 (provide engine-apply-view-action!)
 
@@ -218,5 +221,5 @@
   ;; mirror 可能被用户编辑（intent）。文本一旦变化，旧的 derived 投影基线
   ;; 就不再对应 buffer；下一次插件投影必须 full 重建。
   (when (and (eq? kind 'derived) (pair? result))
-    (engine-forget-derived-projection! e did))
+    (store-forget-derived-projection! e did))
   result)

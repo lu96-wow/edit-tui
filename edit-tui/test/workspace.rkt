@@ -48,7 +48,7 @@
 (define-values (s2 _a2) (editor-open-file! ed s1 dep-path))
 (check-true (editor-placement-active? s2))
 (define dep-vid (editor-placement-view-id s2))
-(define dep-r (state-resource-for-view s2 dep-vid))
+(define dep-r (editor-resource-for-view ed s2 dep-vid))
 (define dep-did (resource-doc-id dep-r))
 (define-values (s3 _a3) (editor-placement-commit ed s2))
 (define-values (s4 _a4) (editor-focus-view! ed s3 1))

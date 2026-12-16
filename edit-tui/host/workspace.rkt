@@ -22,7 +22,7 @@
 ;;; workspace 是 host 维护的纯值缓存；不进 State、不属于 engine。
 
 (require racket/match
-         "../core/api.rkt"
+         "../../rebuild/core/api/value.rkt"
          "../core/job/api.rkt"
          "../lang/source/api.rkt"
          "../lang/racket/api.rkt"

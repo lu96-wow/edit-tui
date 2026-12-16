@@ -16,7 +16,17 @@
          racket/match
          racket/string
          "../../core/command/api.rkt"
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/action.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/derived.rkt"
+         "../../editor/api/layout.rkt"
+         "../../editor/api/runtime.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/edit.rkt"
          "action.rkt"
          "api.rkt"
          "lexicon.rkt"

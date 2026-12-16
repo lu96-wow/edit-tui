@@ -13,7 +13,8 @@
 (require rackunit
          racket/string
          (only-in racket/list list-set take drop)
-         "../editor/engine/store.rkt"
+         "../editor/engine/lifecycle.rkt"
+         "../editor/engine/read.rkt"
          "../editor/engine/derived-write.rkt")
 
 (define (join lines) (string-join lines "\n"))

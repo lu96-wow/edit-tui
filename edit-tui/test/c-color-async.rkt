@@ -20,7 +20,7 @@
                         #:plugins (list plugin)))
 (define layout (make-editor-layout #:editor-view 1))
 (define r (make-resource 1 1 (resource-normalize-path "test.c") "test"
-                         (list 1) 'c (engine-doc-version engine 1)))
+                         'c (engine-doc-version engine 1)))
 (define state
   (make-app-state #:plugin-states (plugins->states (list plugin))
                   #:screen (rect 0 0 60 10)

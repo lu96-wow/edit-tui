@@ -3,7 +3,7 @@
 ;;; edit-tui/host/open.rkt —— 打开文件 / 去重 / placement
 ;;;
 ;;; 对齐旧行为，并支持多编辑区：
-;;;   已打开且 view 挂在任意 area -> 切到该 area 并聚焦已有 panel
+;;;   已打开且 view 挂在任意 area -> 切到该 area 并聚焦已有 pane
 ;;;   已打开但 detached          -> placement（不新建 doc）
 ;;;   未打开                     -> 读文件 / 新建 doc+view / 加 resource / placement
 ;;;
@@ -27,8 +27,11 @@
          editor-focus-view!)
 
 ;; 优先当前 area 的 view；否则任意 area 里已附着的 view；都没有返回 #f。
-(define (resource-attached-view state r)
-  (define views (resource-views r))
+(define (resource-view-ids ed r)
+  (or (engine-view-ids-for-doc (editor-engine ed) (resource-doc-id r)) '()))
+
+(define (resource-attached-view ed state r)
+  (define views (resource-view-ids ed r))
   (or (for/first ([vid (in-list views)]
                   #:when (editor-view-in-current-area? state vid))
         vid)
@@ -37,10 +40,11 @@
         vid)))
 
 (define (focus-existing-resource ed state r)
-  (define vid (resource-attached-view state r))
+  (define vid (resource-attached-view ed state r))
   (cond
     [(not vid)
-     (define first-vid (and (pair? (resource-views r)) (car (resource-views r))))
+     (define views (resource-view-ids ed r))
+     (define first-vid (and (pair? views) (car views)))
      (if first-vid
          (values (editor-placement-start state first-vid) '())
          (values (state-with-flash state "open: resource has no view") '()))]
@@ -51,7 +55,7 @@
          (values state* actions)
          (values (editor-placement-start state* vid) actions))]))
 
-;; 聚焦一个已经存在的 view：挂在 panel 上就切 active + 聚焦；detached 就 placement。
+;; 聚焦一个已经存在的 view：挂在 pane 上就切 active + 聚焦；detached 就 placement。
 (define (editor-focus-view! ed state vid)
   (cond
     [(not vid) (values (state-with-flash state "focus-view: no view") '())]
@@ -80,19 +84,22 @@
          '())]
        [else
         (define engine (editor-engine ed))
-        (define id (state-next-view-id state))
+        (define did (state-next-doc-id state))
+        (define vid (state-next-view-id state))
         (define mode (doc-mode-for path* text))
         (define name
           (let ([n (file-name-from-path path*)])
             (if n (path->string n) path*)))
-        (void (engine-create-buffer! engine id name text))
-        (void (engine-create-view! engine id id))
-        (define version (engine-doc-version engine id))
-        (define r (make-resource id id path* name (list id) mode version
+        (void (engine-create-buffer! engine did name text))
+        (void (engine-create-view! engine vid did))
+        (define version (engine-doc-version engine did))
+        (define r (make-resource did did path* name mode version
                                  #:command-stack (mode-command-stack mode)))
         (define state*
           (state-with-next-view-id
-           (state-with-resources
-            state (resources-add (state-resources state) r))
-           (add1 id)))
-        (values (editor-placement-start state* id) '())])]))
+           (state-with-next-doc-id
+            (state-with-resources
+             state (resources-add (state-resources state) r))
+            (add1 did))
+           (add1 vid)))
+        (values (editor-placement-start state* vid) '())])]))

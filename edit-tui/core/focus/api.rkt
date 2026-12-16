@@ -4,7 +4,7 @@
 
 (require "model.rkt")
 
-(provide layout-panel-focusable?
-         layout-focusable-panels
-         layout-focus-panel-at
+(provide layout-pane-focusable?
+         layout-focusable-panes
+         layout-focus-pane-at
          layout-focus-neighbor)

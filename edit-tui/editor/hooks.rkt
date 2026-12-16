@@ -18,8 +18,7 @@
 ;;; before 阶段按 validate -> transform 跑；after 阶段按 derive -> observe 跑。
 ;;; 以后加 replace / move / layout 时只加 operation 名字，不引入 registry / discovery。
 
-(require "../core/api.rkt"
-         "points.rkt"
+(require "points.rkt"
          "state.rkt"
          "error.rkt")
 

@@ -126,7 +126,7 @@ elif command -v getconf >/dev/null; then
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
-  say "[dry-run] 复制 core/ edit-tui/ 到 $INSTALL_DIR"
+  say "[dry-run] 复制 rebuild/core/ edit-tui/ 到 $INSTALL_DIR"
   say "[dry-run] raco make -j $JOBS $INSTALL_DIR/edit-tui/edit.rkt"
 else
   if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
@@ -144,7 +144,7 @@ else
 
   stage="$(mktemp -d)"
   trap 'rm -rf "$stage"' EXIT
-  tar -C "$REPO" -cf - --exclude=compiled --exclude='edit-tui/test' core edit-tui \
+  tar -C "$REPO" -cf - --exclude=compiled --exclude='edit-tui/test' rebuild/core edit-tui \
     | tar -C "$stage" -xf -
   raco make -j "$JOBS" "$stage/edit-tui/edit.rkt"
 

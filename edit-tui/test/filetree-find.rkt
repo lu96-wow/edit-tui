@@ -58,7 +58,7 @@
 
 (define (focus-filetree ed s)
   (define-values (s* _actions) (editor-focus! ed s 'left))
-  (check-eq? (editor-focus-panel-kind s*) 'sidebar)
+  (check-eq? (editor-focus-pane-kind s*) 'sidebar)
   s*)
 
 (define (start-search ed s query)
@@ -110,7 +110,7 @@
 (define s-open (press ed s1 'enter))
 (check-true (editor-placement-active? s-open))
 (define pvid (editor-placement-view-id s-open))
-(define r (state-resource-for-view s-open pvid))
+(define r (editor-resource-for-view ed s-open pvid))
 (check-not-false r)
 (check-equal? (resource-path r)
               (resource-normalize-path alpha-path))

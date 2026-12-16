@@ -9,7 +9,10 @@
 ;;; 只负责“产生候选词”，不判断是否已在静态 / 动态词典里；去重 / 过滤在这里做。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/runtime.rkt"
          "../../features/open-buffers/api.rkt"
          "../../lang/racket/api.rkt")
 

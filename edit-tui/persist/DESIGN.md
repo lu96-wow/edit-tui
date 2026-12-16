@@ -393,7 +393,7 @@ app/bootstrap.rkt / edit.rkt
 ```
 
 `make-plugin` 增加 `#:persist [persist #f]`。
-`editor/api.rkt` 导出 `make-plugin-persist`，让插件只通过既有 API 注册 codec。
+`editor/api/*` 的能力模块导出 `make-plugin-persist`，让插件只通过既有 API 注册 codec。
 `editor/host-api.rkt` 导出 `plugins->persist` 聚合。
 
 `pctx` 提供：

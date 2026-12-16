@@ -5,14 +5,14 @@
 ;;; 鼠标坐标是屏幕绝对坐标（0 基）。
 ;;; press:
 ;;;   seam   -> 开始拖拽
-;;;   内容   -> 聚焦 panel + 把光标落到点击处
+;;;   内容   -> 聚焦 pane + 把光标落到点击处
 ;;;   border -> 只聚焦
 ;;; move:
 ;;;   拖拽中 -> layout-seam-drag-move
 ;;; release:
 ;;;   清掉 drag
 ;;; scroll:
-;;;   滚指针下 panel 的 active view
+;;;   滚指针下 pane 的 active view
 ;;;
 ;;; 这里只处理“鼠标手势 -> editor 操作 / session 状态”；
 ;;; 布局结构操作仍在 editor/layout.rkt。
@@ -20,30 +20,32 @@
 (require "../../core/layout/api.rkt"
          "../../core/focus/api.rkt"
          "../../core/projection/api.rkt"
-         (prefix-in p: "../../core/panel/api.rkt")
-         "../../editor/api.rkt")
+         (prefix-in p: "../../core/pane/api.rkt")
+         "../../editor/api/state.rkt"
+         "../../editor/api/edit.rkt"
+         "../../editor/api/value.rkt")
 
 (provide editor-mouse!)
 
 (define (focus-hit state h)
   (define l (state-layout state))
-  (define id (hit-panel-id h))
-  (define p (and l id (layout-panel l id)))
+  (define id (hit-pane-id h))
+  (define p (and l id (layout-pane l id)))
   (cond
-    [(and p (layout-panel-focusable? l (state-layout-config state) id))
+    [(and p (layout-pane-focusable? l (state-layout-config state) id))
      (state-with-layout state (layout-set-focus l id))]
     [else state]))
 
-(define (panel-active-view state pid)
+(define (pane-active-view state pid)
   (define l (state-layout state))
-  (define p (and l pid (layout-panel l pid)))
-  (and p (p:panel-active p)))
+  (define p (and l pid (layout-pane l pid)))
+  (and p (p:pane-active p)))
 
-;; 拖选：选择留在按下的 panel 里，指针移到别的 panel 也不换目标。
+;; 拖选：选择留在按下的 pane 里，指针移到别的 pane 也不换目标。
 (define (drag-select! ed state sd row col)
   (define l (state-layout state))
   (define area (state-screen state))
-  (define content (and l area (layout-content-rect l area (select-drag-panel-id sd))))
+  (define content (and l area (layout-content-rect l area (select-drag-pane-id sd))))
   (cond
     [(not content) (values state '())]
     [else
@@ -79,11 +81,11 @@
            (values (state-with-drag state0 d) '())]
           [else
            (define state1 (focus-hit state0 h))
-           (define cid (hit-content-id h))
-           (define cpanel (and cid l (layout-panel l cid)))
-           (define vid (and cid (panel-active-view state1 cid)))
+           (define cid (hit-content-pane-id h))
+           (define cpane (and cid l (layout-pane l cid)))
+           (define vid (and cid (pane-active-view state1 cid)))
            (cond
-             [(and vid cpanel (memq (p:panel-kind cpanel) '(editor sidebar)))
+             [(and vid cpane (memq (p:pane-kind cpane) '(editor sidebar)))
               (define-values (s2 a2)
                 (editor-set-point! ed state1 vid
                                    (hit-content-row h)
@@ -108,7 +110,7 @@
 
        [(scroll-up scroll-down)
         (define h (layout-hit l area row col))
-        (define vid (panel-active-view state (hit-panel-id h)))
+        (define vid (pane-active-view state (hit-pane-id h)))
         (cond
           [vid
            (editor-scroll! ed state vid

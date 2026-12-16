@@ -9,7 +9,7 @@
 ;;; Enter：
 ;;;   buffer 行 -> 第一个 view
 ;;;   view 行   -> 该 view
-;;; 已挂 panel：聚焦并切 active；detached：placement。
+;;; 已挂 pane：聚焦并切 active；detached：placement。
 ;;;
 ;;; C-v n：给当前行所属 buffer 新建 view
 ;;; C-v d：删除当前 view 行对应的 view
@@ -18,13 +18,19 @@
 
 (require racket/string
          "../../core/command/api.rkt"
-         "../../editor/api.rkt"
+         "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt"
+         "../../editor/api/action.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/layout.rkt"
          "../../features/placement/api.rkt")
 
 (provide make-resources-plugin
-         (struct-out resources-panel-state))
+         (struct-out resources-pane-state))
 
-(struct resources-panel-state
+(struct resources-pane-state
   (view
    rows)  ; (listof (list kind resource-id view-id text face))
   #:transparent)
@@ -44,38 +50,39 @@
 (define (resource-rows ed state)
   (append*
    (for/list ([r (in-list (resources-list (state-resources state)))])
-     (define version (editor-doc-version ed (resource-doc-id r)))
+     (define did (resource-doc-id r))
+     (define version (editor-doc-version ed did))
      (define dirty? (resource-dirty? r version))
      (define label (string-append (resource-label state r)
                                   (if dirty? " *" "")))
      (cons (list 'buffer (resource-id r) #f label
                  (if dirty? 'resource-pending 'resource-document))
-           (for/list ([vid (in-list (resource-views r))])
+           (for/list ([vid (in-list (or (editor-view-ids-for-doc ed did) '()))])
              (list 'view (resource-id r) vid
                    (format "  view ~a" vid)
                    'resource-view))))))
 
 (define (sync-resources ed state ps)
   (cond
-    [(not (resources-panel-state? ps)) (values state ps)]
+    [(not (resources-pane-state? ps)) (values state ps)]
     [else
      (define rows (resource-rows ed state))
      (cond
        ;; 行文本 / face 都没变：不碰 view，也不更新插件状态。
-       [(equal? rows (resources-panel-state-rows ps)) (values state ps)]
+       [(equal? rows (resources-pane-state-rows ps)) (values state ps)]
        [else
         (editor-set-view-content! ed
-                                 (resources-panel-state-view ps)
+                                 (resources-pane-state-view ps)
                                  (map row-text rows)
                                  (map row-face rows))
-        (values state (struct-copy resources-panel-state ps [rows rows]))])]))
+        (values state (struct-copy resources-pane-state ps [rows rows]))])]))
 
 (define (resources-focused? state vid)
   (eq? (editor-focus-view-id state) vid))
 
 (define (current-row ed ps vid)
-  (define rows (and (resources-panel-state? ps)
-                    (resources-panel-state-rows ps)))
+  (define rows (and (resources-pane-state? ps)
+                    (resources-pane-state-rows ps)))
   (define line (editor-view-point-line ed vid))
   (and rows line (< line (length rows)) (list-ref rows line)))
 
@@ -91,8 +98,7 @@
          (values s1 ps a1)
          (values (editor-placement-start state (row-view-id row)) ps '()))]
     [else
-     (define r (state-resource-for-doc state (row-resource-id row)))
-     (define views (and r (resource-views r)))
+     (define views (or (editor-view-ids-for-doc ed (row-resource-id row)) '()))
      (cond
        [(pair? views)
         (define-values (s1 a1 attached?)
@@ -134,7 +140,7 @@
 (define (make-resources-plugin #:view vid)
   (make-plugin
    #:id 'resources
-   #:state (resources-panel-state vid '())
+   #:state (resources-pane-state vid '())
    #:command-scope 'resources
    #:view-scopes (hash vid 'resources)
    #:commands

@@ -5,6 +5,7 @@
 (require rackunit
          "../editor/host-api.rkt"
          "../core/api.rkt"
+         "../../rebuild/core/api/view.rkt"
          "../core/layout/api.rkt"
          "../core/projection/api.rkt"
          "../features/mouse/api.rkt"
@@ -29,7 +30,7 @@
 (define row (+ (rect-y r) (quotient (rect-h r) 2)))
 (define col (+ (rect-x r) (quotient (rect-w r) 2)))
 
-(define before (layout-panel-rects (state-layout s-split)
+(define before (layout-pane-rects (state-layout s-split)
                                   (state-screen s-split)))
 (define editor-w-before (rect-w (hash-ref before 'editor)))
 
@@ -41,7 +42,7 @@
   (editor-mouse! ed s-press 'move row (+ col 2)))
 (check-not-false (state-drag s-move))
 
-(define after (layout-panel-rects (state-layout s-move)
+(define after (layout-pane-rects (state-layout s-move)
                                   (state-screen s-move)))
 (check-not-equal? (rect-w (hash-ref after 'editor)) editor-w-before)
 
@@ -52,14 +53,14 @@
 ;; 点 editor 内容区：聚焦 + 光标落点。
 ;; 先渲染一帧，把 viewport 尺寸写回 view（真实 host 在 read-event 前已经渲染过）。
 (define-values (s-rendered _c0 _b0) (render-frame ed s-release #f))
-(define rects (layout-panel-rects (state-layout s-rendered)
+(define rects (layout-pane-rects (state-layout s-rendered)
                                   (state-screen s-rendered)))
 (define er (hash-ref rects 'editor))
 (define click-row (+ (rect-y er) 1))
 (define click-col (+ (rect-x er) 1))
 (define-values (s-click _a5)
   (editor-mouse! ed s-rendered 'press click-row click-col))
-(check-equal? (editor-focus-panel-id s-click) 'editor)
+(check-equal? (editor-focus-pane-id s-click) 'editor)
 (check-equal? (engine-view-point-line (editor-engine ed)
                                       (editor-focus-view-id s-click))
               0)

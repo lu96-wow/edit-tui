@@ -27,7 +27,7 @@
          run-editor)
 
 (define (editor-focused? state)
-  (eq? (editor-focus-panel-kind state) 'editor))
+  (eq? (editor-focus-pane-kind state) 'editor))
 
 (define (read-app-event)
   (let loop ()

@@ -11,7 +11,7 @@
 
 (require tui
          "../../core/face/api.rkt"
-         "../../../core/editor.rkt")
+         "../../../rebuild/core/api/render.rkt")
 
 (provide render-pieces
          render-clear)

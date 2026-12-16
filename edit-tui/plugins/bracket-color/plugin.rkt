@@ -9,7 +9,13 @@
 ;;;
 ;;; 与其它 face 插件一样：sync 走主线程，async 走 face worker 整轨一次 swap。
 
-(require "../../editor/api.rkt"
+(require "../../editor/api/plugin.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/face.rkt"
+         "../../editor/api/layout.rkt"
          "../../lang/shared/edit.rkt"
          "../../lang/shared/bracket.rkt"
          "../../core/face/api.rkt")

@@ -41,9 +41,10 @@
             (resource-dirty? r (engine-doc-version engine (resource-doc-id r))))
           (resources-list (state-resources state))))
 
-(define (focus-resource state)
+(define (focus-resource ed state)
   (define vid (editor-focus-view-id state))
-  (and vid (state-resource-for-view state vid)))
+  (define did (and vid (engine-view-doc-id (editor-engine ed) vid)))
+  (and did (state-resource-for-doc state did)))
 
 ;;; ════════════════ 写文件 ════════════════
 
@@ -102,7 +103,7 @@
 ;;; ════════════════ save 命令 ════════════════
 
 (define (editor-save-command ed state)
-  (define r (focus-resource state))
+  (define r (focus-resource ed state))
   (cond
     [(not r) (values (state-with-flash state "save: no resource") '())]
     [(resource-path r)

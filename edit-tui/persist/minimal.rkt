@@ -13,11 +13,12 @@
 
 (require (except-in racket/list range)
          racket/match
-         "../core/api.rkt"
-         (only-in "../../core/editor/query.rkt" view-top-line view-left-column)
+         "../../rebuild/core/api/value.rkt"
+         "../../rebuild/core/api/buffer.rkt"
+         "../../rebuild/core/api/view.rkt"
          "../core/layout/api.rkt"
-         (prefix-in p: "../core/panel/api.rkt")
-         (only-in "../core/panel/model.rkt" restore)
+         (prefix-in p: "../core/pane/api.rkt")
+         (only-in "../core/pane/model.rkt" restore)
          "../editor/host-api.rkt"
          (only-in "../host/keymap.rkt" mode-command-stack)
          "io.rkt")
@@ -113,7 +114,6 @@
     (doc-id . ,did)
     (path . ,(path->session root (resource-path r)))
     (name . ,(resource-name r))
-    (views . ,(resource-views r))
     (mode . ,(resource-mode r))
     (dirty? . ,(and (resource-dirty? r (engine-doc-version engine did)) #t))))
 
@@ -125,7 +125,7 @@
 (define (node->sexpr n)
   (cond
     [(not n) #f]
-    [(leaf? n) `(leaf . ,(leaf-panel-id n))]
+    [(leaf? n) `(leaf . ,(leaf-pane-id n))]
     [else
      `(split (id . ,(split-id n))
              (axis . ,(split-axis n))
@@ -133,24 +133,24 @@
              (left . ,(node->sexpr (split-left n)))
              (right . ,(node->sexpr (split-right n))))]))
 
-(define (panel->sexpr p)
-  `((id . ,(p:panel-id p))
-    (kind . ,(p:panel-kind p))
-    (views . ,(p:panel-views p))
-    (active . ,(p:panel-active p))
-    (fixed-w . ,(p:panel-fixed-w p))
-    (fixed-h . ,(p:panel-fixed-h p))
-    (hidden? . ,(and (p:panel-hidden? p) #t))
-    (restore . ,(restore->sexpr (p:panel-restore p)))
-    (borders . ,(p:panel-borders p))
-    (face . ,(p:panel-face p))
-    (weight . ,(p:panel-weight p))))
+(define (pane->sexpr p)
+  `((id . ,(p:pane-id p))
+    (kind . ,(p:pane-kind p))
+    (views . ,(p:pane-views p))
+    (active . ,(p:pane-active p))
+    (fixed-w . ,(p:pane-fixed-w p))
+    (fixed-h . ,(p:pane-fixed-h p))
+    (hidden? . ,(and (p:pane-hidden? p) #t))
+    (restore . ,(restore->sexpr (p:pane-restore p)))
+    (borders . ,(p:pane-borders p))
+    (face . ,(p:pane-face p))
+    (weight . ,(p:pane-weight p))))
 
 (define (layout->sexpr l)
   (and l
        `((root . ,(node->sexpr (layout-root l)))
-         (panels . ,(for/list ([pid (in-list (sorted-ids (layout-panel-ids l)))])
-                      (panel->sexpr (layout-panel l pid))))
+         (panes . ,(for/list ([pid (in-list (sorted-ids (layout-pane-ids l)))])
+                      (pane->sexpr (layout-pane l pid))))
          (focus . ,(layout-focus l))
          (next-split-id . ,(layout-next-split-id l)))))
 
@@ -174,8 +174,9 @@
                 (cons aid (area->sexpr (hash-ref areas aid)))))
     (current-area . ,(state-current-area state))
     (area-slot . ,(area-slot->sexpr (state-area-slot state)))
+    (next-doc-id . ,(state-next-doc-id state))
     (next-view-id . ,(state-next-view-id state))
-    (next-panel-id . ,(state-next-panel-id state))
+    (next-pane-id . ,(state-next-pane-id state))
     (resources . ,(for/list ([r (in-list (resources-list (state-resources state)))])
                     (resource->sexpr engine root r)))
     (buffers . ,(for/list ([did (in-list (sorted-ids (engine-user-doc-ids engine)))])
@@ -204,12 +205,12 @@
           (split id axis left right ratio))]
     [else #f]))
 
-(define (node-panel-ids n)
+(define (node-pane-ids n)
   (cond
     [(not n) '()]
-    [(leaf? n) (list (leaf-panel-id n))]
-    [else (append (node-panel-ids (split-left n))
-                  (node-panel-ids (split-right n)))]))
+    [(leaf? n) (list (leaf-pane-id n))]
+    [else (append (node-pane-ids (split-left n))
+                  (node-pane-ids (split-right n)))]))
 
 (define (node-max-split-id n)
   (cond
@@ -227,7 +228,7 @@
   (define pr* (sexpr->rect pr))
   (and r* pr* (restore r* pr*)))
 
-(define (sexpr->panel p available?)
+(define (sexpr->pane p available?)
   (define id (field 'id p))
   (define kind0 (field 'kind p 'editor))
   (define kind (if (symbol? kind0) kind0 'editor))
@@ -243,7 +244,7 @@
       (if (list? v) v '())))
   (define weight (let ([v (field 'weight p 0)]) (if (number? v) v 0)))
   (and id
-       (p:make-panel id kind
+       (p:make-pane id kind
                    #:views views
                    #:active active*
                    #:fixed-w fixed-w
@@ -255,16 +256,16 @@
                    #:weight weight)))
 
 (define (first-focusable l config)
-  (for/first ([pid (in-list (layout-visible-panel-ids l))]
-              #:when (config-panel-focusable?
-                      config (p:panel-kind (layout-panel l pid))))
+  (for/first ([pid (in-list (layout-visible-pane-ids l))]
+              #:when (config-pane-focusable?
+                      config (p:pane-kind (layout-pane l pid))))
     pid))
 
 (define (focus-ok? l config id)
-  (define p (and id (layout-panel l id)))
+  (define p (and id (layout-pane l id)))
   (and p
-       (p:panel-visible? p)
-       (config-panel-focusable? config (p:panel-kind p))))
+       (p:pane-visible? p)
+       (config-pane-focusable? config (p:pane-kind p))))
 
 (define (restore-focus l config saved)
   (cond
@@ -275,64 +276,64 @@
 
 (define (sexpr->layout data available? config)
   (define root (sexpr->node (field 'root data)))
-  (define panels0 (let ([v (field 'panels data '())]) (if (list? v) v '())))
-  (define panels
-    (for/list ([p (in-list panels0)])
-      (sexpr->panel p available?)))
-  (define panel-map
-    (for/fold ([h (hash)]) ([p (in-list panels)] #:when p)
-      (hash-set h (p:panel-id p) p)))
-  (define leaves (and root (node-panel-ids root)))
+  (define panes0 (let ([v (field 'panes data (field 'panels data '()))]) (if (list? v) v '())))
+  (define panes
+    (for/list ([p (in-list panes0)])
+      (sexpr->pane p available?)))
+  (define pane-map
+    (for/fold ([h (hash)]) ([p (in-list panes)] #:when p)
+      (hash-set h (p:pane-id p) p)))
+  (define leaves (and root (node-pane-ids root)))
   (cond
     [(or (not root) (null? leaves)) #f]
-    [(for/or ([pid (in-list leaves)] #:unless (hash-has-key? panel-map pid)) #t) #f]
+    [(for/or ([pid (in-list leaves)] #:unless (hash-has-key? pane-map pid)) #t) #f]
     [else
      (define used-map
        (for/fold ([h (hash)]) ([pid (in-list leaves)])
-         (hash-set h pid (hash-ref panel-map pid))))
+         (hash-set h pid (hash-ref pane-map pid))))
      (define next-split
        (max (let ([v (field 'next-split-id data 0)])
               (if (nonneg-int? v) v 0))
             (add1 (node-max-split-id root))))
      (define l0
        (make-layout #:root root
-                    #:panels used-map
+                    #:panes used-map
                     #:focus #f
                     #:next-split-id next-split))
      (layout-set-focus l0 (restore-focus l0 config (field 'focus data #f)))]))
 
 (define (filter-layout-views l available?)
-  (for/fold ([l l]) ([pid (in-list (layout-panel-ids l))])
-    (define p (layout-panel l pid))
+  (for/fold ([l l]) ([pid (in-list (layout-pane-ids l))])
+    (define p (layout-pane l pid))
     (cond
       [(not p) l]
       [else
-       (define views (filter available? (p:panel-views p)))
-       (define active0 (p:panel-active p))
+       (define views (filter available? (p:pane-views p)))
+       (define active0 (p:pane-active p))
        (define active (and active0 (memv active0 views) active0))
        (define active* (or active (and (pair? views) (car views)) #f))
        (define-values (l* ok?)
-         (layout-panel-update l pid
-                              (λ (p) (p:panel-set-views p views active*))))
+         (layout-pane-update l pid
+                              (λ (p) (p:pane-set-views p views active*))))
        (if ok? l* l)])))
 
-(define (editor-panel-ids l)
-  (for/list ([pid (in-list (layout-panel-ids l))]
-             #:when (eq? (p:panel-kind (layout-panel l pid)) 'editor))
+(define (editor-pane-ids l)
+  (for/list ([pid (in-list (layout-pane-ids l))]
+             #:when (eq? (p:pane-kind (layout-pane l pid)) 'editor))
     pid))
 
-;; 多个 editor panel 时，删掉没有任何 view 的 panel（典型：未恢复的 mirror split）。
-;; 最后一个 editor panel 即使为空也保留，和现有“空编辑区”模型一致。
-(define (prune-empty-editor-panels l config)
-  (define pids (editor-panel-ids l))
+;; 多个 editor pane 时，删掉没有任何 view 的 pane（典型：未恢复的 mirror split）。
+;; 最后一个 editor pane 即使为空也保留，和现有“空编辑区”模型一致。
+(define (prune-empty-editor-panes l config)
+  (define pids (editor-pane-ids l))
   (if (<= (length pids) 1)
       l
       (for/fold ([l l]) ([pid (in-list pids)])
-        (define p (layout-panel l pid))
+        (define p (layout-pane l pid))
         (cond
-          [(and p (null? (p:panel-views p)))
+          [(and p (null? (p:pane-views p)))
            (define-values (l* ok?)
-             (layout-panel-remove l pid #:config config))
+             (layout-pane-remove l pid #:config config))
            (if ok? l* l)]
           [else l]))))
 
@@ -340,7 +341,7 @@
   (define l0 (state-layout state))
   (define available? (λ (vid) (view-exists? engine vid)))
   (define l1 (and l0 (filter-layout-views l0 available?)))
-  (define l2 (and l1 (prune-empty-editor-panels l1 config)))
+  (define l2 (and l1 (prune-empty-editor-panes l1 config)))
   (and l2 (layout-set-focus l2 (restore-focus l2 config (and l1 (layout-focus l1))))))
 
 ;;; ════════════════ restore：areas / slot ════════════════
@@ -350,11 +351,11 @@
   (define l1 (and l0 (filter-layout-views l0 available?)))
   (cond
     [(not l1) #f]
-    [(for/or ([pid (in-list (layout-panel-ids l1))])
-       (not (eq? (p:panel-kind (layout-panel l1 pid)) 'editor)))
+    [(for/or ([pid (in-list (layout-pane-ids l1))])
+       (not (eq? (p:pane-kind (layout-pane l1 pid)) 'editor)))
      #f]
     [else
-     (define l2 (prune-empty-editor-panels l1 config))
+     (define l2 (prune-empty-editor-panes l1 config))
      (define focus (restore-focus l2 config (field 'focus data #f)))
      (editor-area (layout-set-focus l2 focus) focus)]))
 
@@ -432,15 +433,6 @@
       [(not (eq? (engine-doc-kind engine did) 'user)) rs]
       [else
        (define id (or (field 'id r) did))
-       (define (view-of-doc? vid)
-         (and (view-exists? engine vid)
-              (equal? (engine-view-doc-id engine vid) did)))
-       (define views-raw (let ([v (field 'views r '())]) (if (list? v) v '())))
-       (define views0 (filter view-of-doc? views-raw))
-       (define views
-         (if (pair? views0)
-             views0
-             (or (engine-view-ids-for-doc engine did) '())))
        (define mode0 (field 'mode r 'text))
        (define mode (if (memq mode0 '(racket text)) mode0 'text))
        (define path (session->path root (field 'path r #f)))
@@ -449,7 +441,7 @@
        (define saved-version
          (if dirty? #f (engine-doc-version engine did)))
        (define res
-         (make-resource id did path name views mode saved-version
+         (make-resource id did path name mode saved-version
                         #:command-stack (mode-command-stack mode)))
        (resources-add rs res)])))
 
@@ -482,7 +474,7 @@
   (define available? (λ (vid) (view-exists? engine vid)))
   (define l0 (sexpr->layout (field 'layout data #f) available? config))
   (define l1 (and l0 (filter-layout-views l0 available?)))
-  (define l2 (and l1 (prune-empty-editor-panels l1 config)))
+  (define l2 (and l1 (prune-empty-editor-panes l1 config)))
   (define l-final
     (or (and l2
              (layout-set-focus l2
@@ -510,23 +502,27 @@
       [else (hash)]))
   (define current* current)
   (define resources (restore-resources engine root data))
-  (define all-ids
-    (append (engine-doc-ids engine)
-            (engine-user-view-ids engine)
+  (define all-doc-ids (engine-doc-ids engine))
+  (define all-view-ids
+    (append (engine-user-view-ids engine)
             (engine-ui-view-ids engine)
             (engine-derived-view-ids engine)))
+  (define next-doc
+    (max (let ([v (field 'next-doc-id data 10)])
+           (if (nonneg-int? v) v 10))
+         (add1 (max-numeric-id all-doc-ids))))
   (define next-view
     (max (let ([v (field 'next-view-id data 10)])
            (if (nonneg-int? v) v 10))
-         (add1 (max-numeric-id all-ids))))
-  (define panel-ids
-    (append (if l-final (layout-panel-ids l-final) '())
+         (add1 (max-numeric-id all-view-ids))))
+  (define pane-ids
+    (append (if l-final (layout-pane-ids l-final) '())
             (append* (for/list ([a (in-hash-values areas*)])
-                       (layout-panel-ids (editor-area-layout a))))))
-  (define next-panel
-    (max (let ([v (field 'next-panel-id data 100)])
+                       (layout-pane-ids (editor-area-layout a))))))
+  (define next-pane
+    (max (let ([v (field 'next-pane-id data (field 'next-panel-id data 100))])
            (if (nonneg-int? v) v 100))
-         (add1 (max-numeric-id panel-ids))))
+         (add1 (max-numeric-id pane-ids))))
   (define state1
     (if l-final (state-with-layout state l-final) state))
   (define state2 (state-with-areas state1 areas*))
@@ -534,6 +530,8 @@
   (define state4 (state-with-area-slot state3
                                        (if (and saved-slot slot) slot #f)))
   (define state5 (state-with-resources state4 resources))
-  (state-with-next-panel-id
-   (state-with-next-view-id state5 next-view)
-   next-panel))
+  (state-with-next-pane-id
+   (state-with-next-view-id
+    (state-with-next-doc-id state5 next-doc)
+    next-view)
+   next-pane))

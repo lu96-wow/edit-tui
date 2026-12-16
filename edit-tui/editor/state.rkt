@@ -17,8 +17,7 @@
 ;;; 这样 editor 内部仍只依赖 core；host / feature / command 可以传 app-state，
 ;;; 操作面更新 core 时不会碰 session。
 
-(require "../core/api.rkt"
-         "../core/job/api.rkt"
+(require "../core/job/api.rkt"
          "../core/layout/config.rkt"
          "resource.rkt")
 
@@ -41,8 +40,9 @@
          state-layout-config
          state-view-scopes
          state-screen
+         state-next-doc-id
          state-next-view-id
-         state-next-panel-id
+         state-next-pane-id
          state-with-plugin-states
          state-with-workspace-root
          state-with-resources
@@ -53,8 +53,9 @@
          state-with-layout-config
          state-with-view-scopes
          state-with-screen
+         state-with-next-doc-id
          state-with-next-view-id
-         state-with-next-panel-id
+         state-with-next-pane-id
 
          ;; session accessor / update
          state-pending
@@ -92,28 +93,40 @@
 
          state-plugin-state
          state-set-plugin-state
-         state-resource-for-view
          state-resource-for-doc
          state-doc-mode
          state-opened-paths)
 
-;; 鼠标文本拖选：选择留在按下的 panel / view 里。
-(struct select-drag (panel-id view-id) #:transparent)
+;; 鼠标文本拖选：选择留在按下的 pane / view 里。
+(struct select-drag (pane-id view-id) #:transparent)
 
-;; editor 核心：只由 editor 操作面解释。
-(struct editor-core
-  (plugin-states   ; hash: plugin-id -> opaque pure value
-   workspace-root  ; normalized absolute path | #f：resources 相对路径的基准
+;; editor 核心按归属分组：
+;;   plugin-states : 各插件的不透明纯值，按 plugin id 隔离
+;;   documents     : workspace root / 已打开 resources / doc + view id 分配器
+;;   frame         : 当前布局 + 多编辑区 + layout 配置 / scope / screen / pane id
+(struct editor-documents
+  (workspace-root  ; normalized absolute path | #f：resources 相对路径的基准
    resources       ; resources：已打开文档
-   layout          ; layout | #f：当前合成 frame（chrome + current area）
+   next-doc-id     ; 新文档使用的 doc id（user / derived）
+   next-view-id)   ; 新 view 使用的 view id
+  #:transparent)
+
+(struct editor-frame
+  (layout          ; layout | #f：当前合成 frame（chrome + current area）
    areas           ; hash area-id -> editor-area：只保存非当前编辑区
    current-area    ; area-id | #f
    area-slot       ; area-slot | #f：frame 中 current area 子树的位置
    layout-config   ; layout-config：具体 kind 规则（宿主选择）
-   view-scopes     ; hash view-id/panel-id -> command scope
+   view-scopes     ; hash view-id/pane-id -> command scope
    screen          ; rect | #f
-   next-view-id    ; 新 split 使用的 view id
-   next-panel-id)  ; 新 split 使用的 panel id
+   next-pane-id)  ; 新 split 使用的 pane id
+  #:transparent)
+
+;; editor 核心：只由 editor 操作面解释。
+(struct editor-core
+  (plugin-states   ; hash: plugin-id -> opaque pure value
+   documents       ; editor-documents
+   frame)          ; editor-frame
   #:transparent)
 
 ;; host 会话按正交轴分组：
@@ -162,8 +175,9 @@
          #:view-scopes [view-scopes (hash)]
          #:drag [drag #f]
          #:find [find #f]
+         #:next-doc-id [next-doc-id 10]
          #:next-view-id [next-view-id 10]
-         #:next-panel-id [next-panel-id 100]
+         #:next-pane-id [next-pane-id 100]
          #:resources [resources empty-resources]
          #:placement [placement #f]
          #:input [input #f]
@@ -182,8 +196,11 @@
       [select-drag (pointer-select select-drag)]
       [else #f]))
   (app-state
-   (editor-core plugin-states workspace-root resources layout areas current-area area-slot
-                layout-config view-scopes screen next-view-id next-panel-id)
+   (editor-core
+    plugin-states
+    (editor-documents workspace-root resources next-doc-id next-view-id)
+    (editor-frame layout areas current-area area-slot layout-config
+                  view-scopes screen next-pane-id))
    (editor-session pending pending-scope quit? flash modal input pointer find
                    jobs errors async? save-session?)))
 
@@ -225,89 +242,92 @@
 
 (define (state-plugin-states state)
   (editor-core-plugin-states (state-core state)))
+
+(define (state-documents state)
+  (editor-core-documents (state-core state)))
+(define (state-frame state)
+  (editor-core-frame (state-core state)))
+
 (define (state-workspace-root state)
-  (editor-core-workspace-root (state-core state)))
+  (editor-documents-workspace-root (state-documents state)))
 (define (state-resources state)
-  (editor-core-resources (state-core state)))
-(define (state-layout state)
-  (editor-core-layout (state-core state)))
-(define (state-areas state)
-  (editor-core-areas (state-core state)))
-(define (state-current-area state)
-  (editor-core-current-area (state-core state)))
-(define (state-area-slot state)
-  (editor-core-area-slot (state-core state)))
-(define (state-layout-config state)
-  (editor-core-layout-config (state-core state)))
-(define (state-view-scopes state)
-  (editor-core-view-scopes (state-core state)))
-(define (state-screen state)
-  (editor-core-screen (state-core state)))
+  (editor-documents-resources (state-documents state)))
+(define (state-next-doc-id state)
+  (editor-documents-next-doc-id (state-documents state)))
 (define (state-next-view-id state)
-  (editor-core-next-view-id (state-core state)))
-(define (state-next-panel-id state)
-  (editor-core-next-panel-id (state-core state)))
+  (editor-documents-next-view-id (state-documents state)))
+
+(define (state-layout state)
+  (editor-frame-layout (state-frame state)))
+(define (state-areas state)
+  (editor-frame-areas (state-frame state)))
+(define (state-current-area state)
+  (editor-frame-current-area (state-frame state)))
+(define (state-area-slot state)
+  (editor-frame-area-slot (state-frame state)))
+(define (state-layout-config state)
+  (editor-frame-layout-config (state-frame state)))
+(define (state-view-scopes state)
+  (editor-frame-view-scopes (state-frame state)))
+(define (state-screen state)
+  (editor-frame-screen (state-frame state)))
+(define (state-next-pane-id state)
+  (editor-frame-next-pane-id (state-frame state)))
+
+(define (update-documents state f)
+  (state-with-core
+   state
+   (struct-copy editor-core (state-core state)
+                [documents (f (state-documents state))])))
+(define (update-frame state f)
+  (state-with-core
+   state
+   (struct-copy editor-core (state-core state)
+                [frame (f (state-frame state))])))
 
 (define (state-with-plugin-states state plugin-states)
   (state-with-core
    state
    (struct-copy editor-core (state-core state)
                 [plugin-states plugin-states])))
+
 (define (state-with-workspace-root state workspace-root)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [workspace-root workspace-root])))
+  (update-documents
+   state (λ (d) (struct-copy editor-documents d [workspace-root workspace-root]))))
 (define (state-with-resources state resources)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [resources resources])))
-(define (state-with-layout state layout)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [layout layout])))
-(define (state-with-areas state areas)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [areas areas])))
-(define (state-with-current-area state current-area)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [current-area current-area])))
-(define (state-with-area-slot state area-slot)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [area-slot area-slot])))
-(define (state-with-layout-config state layout-config)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [layout-config layout-config])))
-(define (state-with-view-scopes state view-scopes)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [view-scopes view-scopes])))
-(define (state-with-screen state screen)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [screen screen])))
+  (update-documents
+   state (λ (d) (struct-copy editor-documents d [resources resources]))))
+(define (state-with-next-doc-id state next-doc-id)
+  (update-documents
+   state (λ (d) (struct-copy editor-documents d [next-doc-id next-doc-id]))))
 (define (state-with-next-view-id state next-view-id)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [next-view-id next-view-id])))
-(define (state-with-next-panel-id state next-panel-id)
-  (state-with-core
-   state
-   (struct-copy editor-core (state-core state)
-                [next-panel-id next-panel-id])))
+  (update-documents
+   state (λ (d) (struct-copy editor-documents d [next-view-id next-view-id]))))
+
+(define (state-with-layout state layout)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [layout layout]))))
+(define (state-with-areas state areas)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [areas areas]))))
+(define (state-with-current-area state current-area)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [current-area current-area]))))
+(define (state-with-area-slot state area-slot)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [area-slot area-slot]))))
+(define (state-with-layout-config state layout-config)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [layout-config layout-config]))))
+(define (state-with-view-scopes state view-scopes)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [view-scopes view-scopes]))))
+(define (state-with-screen state screen)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [screen screen]))))
+(define (state-with-next-pane-id state next-pane-id)
+  (update-frame
+   state (λ (f) (struct-copy editor-frame f [next-pane-id next-pane-id]))))
 
 ;;; ════════════════ session accessor / update ════════════════
 
@@ -451,9 +471,6 @@
    (hash-set (state-plugin-states state) owner value)))
 
 ;;; ════════════════ resource 查询 ════════════════
-
-(define (state-resource-for-view state vid)
-  (and vid (resources-find-view (state-resources state) vid)))
 
 (define (state-resource-for-doc state did)
   (and did (resources-find-doc (state-resources state) did)))

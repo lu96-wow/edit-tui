@@ -12,6 +12,7 @@
 ;;; 且之前有文档内容，就恢复之前的显示。
 
 (provide (struct-out docs-entry)
+         (struct-out docs-auto-lock)
          (struct-out docs-state)
          empty-docs-state
          docs-faces
@@ -28,7 +29,12 @@
          docs-state-fail-query
          docs-state-restore-pending
          docs-state-pending-silent
-         docs-state-clear-pending)
+         docs-state-clear-pending
+         docs-state-locked?
+         docs-state-effective-locked?
+         docs-state-set-pending-auto-lock
+         docs-state-apply-pending-auto-lock
+         docs-state-prune-auto-locks)
 
 (define docs-queue-limit 20)
 
@@ -36,12 +42,21 @@
   (name
    lines
    faces
-   locked?)
+   locked?
+   auto-lock)     ; #f | docs-auto-lock：绑定到某个括号范围的自动锁定
+  #:transparent)
+
+;; C-d f 的自动锁定锚点：锁定只在光标仍位于这个 view/doc 的括号范围内时有效。
+(struct docs-auto-lock
+  (view-id
+   doc-id
+   open   ; (cons line col)
+   close) ; (cons line col)
   #:transparent)
 
 (struct docs-state
   (view
-   panel-id
+   pane-id
    lines
    faces
    request-id
@@ -53,17 +68,19 @@
    pending-prev-lines
    pending-prev-faces
    pending-prev-name
+   pending-auto-lock ; C-d f 查询返回后要应用到新条目的锚点 | #f
    content-rev    ; 当前显示内容（lines/faces/name）变化时 +1
    synced-rev)    ; sync-docs! 已经写进 view 的 content-rev
   #:transparent)
 
-(define (empty-docs-state view panel-id)
-  (docs-state view panel-id
+(define (empty-docs-state view pane-id)
+  (docs-state view pane-id
               (list "No docs yet")
               (list 'docs-dim)
               #f
               #f
               '()
+              #f
               #f
               #f
               #f
@@ -92,6 +109,7 @@
   (docs-entry (and (pair? lines) (car lines))
               lines
               (docs-faces lines)
+              #f
               #f))
 
 (define (docs-current-entry ps)
@@ -257,10 +275,14 @@
     [else
      (define e (list-ref es i))
      (define locked* (not (docs-entry-locked? e)))
-     (define e* (struct-copy docs-entry e [locked? locked*]))
+     (define e* (struct-copy docs-entry e
+                             [locked? locked*]
+                             [auto-lock #f]))
      (define es* (for/list ([x (in-list es)] [k (in-naturals)])
                    (if (= k i) e* x)))
-     (values (struct-copy docs-state ps [entries es*])
+     (values (struct-copy docs-state ps
+                          [entries es*]
+                          [pending-auto-lock #f])
              #t
              locked*)]))
 
@@ -350,3 +372,91 @@
                   [pending-prev-lines #f]
                   [pending-prev-faces #f]
                   [pending-prev-name #f])]))
+
+
+;;; ════════════════ 自动锁定（C-d f） ════════════════
+
+(define (pos<? a b)
+  (or (< (car a) (car b))
+      (and (= (car a) (car b)) (< (cdr a) (cdr b)))))
+
+(define (pos<=? a b)
+  (or (pos<? a b) (equal? a b)))
+
+;; 锚点是否仍包含当前光标：必须是同一 view / doc，且位置在括号范围内。
+(define (docs-auto-lock-contains? lock view-id doc-id line col)
+  (and lock
+       (exact-nonnegative-integer? line)
+       (exact-nonnegative-integer? col)
+       (equal? (docs-auto-lock-view-id lock) view-id)
+       (equal? (docs-auto-lock-doc-id lock) doc-id)
+       (let ([p (cons line col)])
+         (and (pos<=? (docs-auto-lock-open lock) p)
+              (pos<=? p (docs-auto-lock-close lock))))))
+
+(define (docs-state-locked? ps)
+  (let ([e (docs-current-entry ps)])
+    (and e (docs-entry-locked? e) #t)))
+
+;; 状态栏用：自动锁定在光标已离开括号范围时立即按未锁定显示，
+;; 不必等下一次插件 sync 把状态真正清掉。
+(define (docs-state-effective-locked? ps focus-editor? view-id doc-id line col)
+  (define e (docs-current-entry ps))
+  (and e
+       (docs-entry-locked? e)
+       (let ([a (docs-entry-auto-lock e)])
+         (or (not a)
+             (not focus-editor?)
+             (docs-auto-lock-contains? a view-id doc-id line col)))))
+
+(define (lock-entry-at-index es i lock)
+  (for/list ([e (in-list es)] [k (in-naturals)])
+    (if (and i (= k i))
+        (struct-copy docs-entry e
+                     [locked? #t]
+                     [auto-lock lock])
+        e)))
+
+;; C-d f 发起查询时调用：立即锁当前条目（若有），并记住锚点，等新结果成为
+;; 当前条目后再把自动锁定转移过去。
+(define (docs-state-set-pending-auto-lock ps lock)
+  (define es (lock-entry-at-index (docs-state-entries ps)
+                                  (docs-state-index ps)
+                                  lock))
+  (struct-copy docs-state ps
+               [entries es]
+               [pending-auto-lock lock]))
+
+(define (docs-state-apply-pending-auto-lock ps)
+  (define a (docs-state-pending-auto-lock ps))
+  (cond
+    [(not a) ps]
+    [else
+     (define es (lock-entry-at-index (docs-state-entries ps)
+                                     (docs-state-index ps)
+                                     a))
+     (struct-copy docs-state ps
+                  [entries es]
+                  [pending-auto-lock #f])]))
+
+;; 光标离开某个自动锁定括号范围：清掉该条目的自动锁定并解锁。
+(define (docs-state-prune-auto-locks ps view-id doc-id line col)
+  (define (outside? e)
+    (define a (docs-entry-auto-lock e))
+    (and a (not (docs-auto-lock-contains? a view-id doc-id line col))))
+  (define es0 (docs-state-entries ps))
+  (define es*
+    (for/list ([e (in-list es0)])
+      (if (outside? e)
+          (struct-copy docs-entry e [locked? #f] [auto-lock #f])
+          e)))
+  (define pend (docs-state-pending-auto-lock ps))
+  (define pend*
+    (and pend
+         (and (docs-auto-lock-contains? pend view-id doc-id line col)
+              pend)))
+  (if (and (equal? es0 es*) (eq? pend pend*))
+      ps
+      (struct-copy docs-state ps
+                   [entries es*]
+                   [pending-auto-lock pend*])))

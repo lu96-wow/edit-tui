@@ -45,11 +45,11 @@
   (hash-ref tagged-host-tables scope
             (λ () (tag-host-command-table command-table-empty))))
 
-(define (focus-resource state)
-  (and (eq? (editor-focus-panel-kind state) 'editor)
-       (state-resource-for-view state (editor-focus-view-id state))))
+(define (focus-resource ed state)
+  (and (eq? (editor-focus-pane-kind state) 'editor)
+       (editor-resource-for-view ed state (editor-focus-view-id state))))
 
-(define (panel-tables ed scope)
+(define (pane-tables ed scope)
   (list (editor-command-table ed scope)
         (host-table-for-scope scope)))
 
@@ -69,27 +69,27 @@
 (define (command-context ed state)
   (define focus (focus-command-scope state))
   (define owner (active-key-owner ed state))
-  (define resource (and (eq? focus 'editor) (focus-resource state)))
+  (define resource (and (eq? focus 'editor) (focus-resource ed state)))
   (list owner focus
         (and resource (resource-id resource))
         (and resource (resource-mode resource))))
 
 (define (normal-command-tables ed state context)
   (match-define (list owner focus _resource-id _mode) context)
-  (define resource (and (eq? focus 'editor) (focus-resource state)))
+  (define resource (and (eq? focus 'editor) (focus-resource ed state)))
   (define base
     (if (eq? focus 'editor)
         (editor-tables ed resource)
-        (panel-tables ed focus)))
+        (pane-tables ed focus)))
   (append
    ;; overlay owner（completion）叠在 focus 之上；unbound 仍会落到 focus。
    (if (and owner (not (memq owner (list focus 'global))))
-       (panel-tables ed owner)
+       (pane-tables ed owner)
        '())
    base
    (if (eq? focus 'global)
        '()
-       (panel-tables ed 'global))))
+       (pane-tables ed 'global))))
 
 ;;; ════════════════ 命令执行 ════════════════
 
@@ -97,7 +97,7 @@
   (editor-focus-view-id state))
 
 (define (editor-focused? state)
-  (eq? (editor-focus-panel-kind state) 'editor))
+  (eq? (editor-focus-pane-kind state) 'editor))
 
 (define (flash state text)
   (values (state-with-flash state text) '()))
@@ -199,7 +199,7 @@
      (editor-request-quit
       ed (state-with-save-session state (quit-command-save-session? value)))]
     [(toggle-errors-command? value)
-     (editor-toggle-panel! ed state 'errors)]
+     (editor-toggle-pane! ed state 'errors)]
     [(clear-errors-command? value)
      (values (state-clear-errors state) '())]
     [(help-command? value) (editor-open-help! ed state)]

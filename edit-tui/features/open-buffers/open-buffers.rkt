@@ -6,7 +6,9 @@
 ;;;   path -> 当前 buffer 文本
 ;;; 同一路径即使磁盘上有旧版本，也优先使用打开中的内容。
 
-(require "../../editor/api.rkt")
+(require "../../editor/api/read.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/resource.rkt")
 
 (provide editor-open-texts)
 

@@ -14,7 +14,7 @@
          "../features/placement/api.rkt"
          "../core/command/api.rkt"
          "../core/layout/api.rkt"
-         (prefix-in p: "../core/panel/api.rkt")
+         (prefix-in p: "../core/pane/api.rkt")
          "../host/input/dispatch.rkt"
          (only-in "../edit.rkt" render-frame))
 
@@ -27,8 +27,8 @@
 
 (define (layout-view-ids l)
   (append*
-   (for/list ([pid (in-list (layout-panel-ids l))])
-     (p:panel-views (layout-panel l pid)))))
+   (for/list ([pid (in-list (layout-pane-ids l))])
+     (p:pane-views (layout-pane l pid)))))
 
 (define (all-view-ids state)
   (append* (for/list ([l (in-list (all-layouts state))])
@@ -44,8 +44,8 @@
   (check-false (hash-has-key? (state-areas state) (state-current-area state)))
   ;; inactive area 只能是 editor-only layout。
   (for ([a (in-hash-values (state-areas state))])
-    (for ([pid (in-list (layout-panel-ids (editor-area-layout a)))])
-      (check-eq? (p:panel-kind (layout-panel (editor-area-layout a) pid)) 'editor))))
+    (for ([pid (in-list (layout-pane-ids (editor-area-layout a)))])
+      (check-eq? (p:pane-kind (layout-pane (editor-area-layout a) pid)) 'editor))))
 
 (define (open-and-place! ed state path)
   (define-values (s1 _a1) (editor-open-file! ed state path))
@@ -94,13 +94,13 @@
 
 (define-values (s-split _a) (editor-split! ed0 s-a1 'right))
 (define split-focus (layout-focus (state-layout s-split)))
-(define split-panels (layout-panel-ids (state-layout s-split)))
-(check-equal? (length (editor-visible-editor-panels s-split)) 2)
+(define split-panels (layout-pane-ids (state-layout s-split)))
+(check-equal? (length (editor-visible-editor-panes s-split)) 2)
 
 (define s-split-2 (editor-switch-area s-split 2))
 (define s-split-back (editor-switch-area s-split-2 1))
 (check-equal? (layout-focus (state-layout s-split-back)) split-focus)
-(check-equal? (layout-panel-ids (state-layout s-split-back)) split-panels)
+(check-equal? (layout-pane-ids (state-layout s-split-back)) split-panels)
 (check-unique-views! s-split-back)
 (check-area-shape! s-split-back)
 
@@ -162,14 +162,14 @@
    (check-area-shape! s-reopen)
 
    ;; 在别的 area 关闭 buffer：所有 area 都清掉。
-   (define r (resources-find-view (state-resources s-reopen) vid))
+   (define r (editor-resource-for-view ed0 s-reopen vid))
    (check-true (resource? r))
    (define s-close-active (editor-switch-area s-reopen 4))
    (define-values (s-closed _acts3)
      (editor-close-resource! ed0 s-close-active (resource-id r)))
    (check-false (editor-view-location s-closed vid))
-   (check-false (editor-view-panel-id s-closed vid))
-   (check-false (resources-find-view (state-resources s-closed) vid))
+   (check-false (editor-view-pane-id s-closed vid))
+   (check-false (editor-resource-for-view ed0 s-closed vid))
    (check-unique-views! s-closed)
    (check-area-shape! s-closed)
 
@@ -180,7 +180,7 @@
    (check-equal? (state-current-area s-open5) 5)
    (check-true (number? vid5))
    (check-true (editor-view-in-current-area? s-open5 vid5))
-   (check-true (eq? (editor-focus-panel-kind s-open5) 'editor))
+   (check-true (eq? (editor-focus-pane-kind s-open5) 'editor))
    (check-unique-views! s-open5)
    (check-area-shape! s-open5))
  (λ ()
@@ -197,11 +197,11 @@
 (define s-docs-hidden-source (editor-switch-area s-docs-focus 2))
 (let ()
   ;; 在 area 2 中隐藏全局 docs，再切回 area 1；area 1 保存的 focus 'docs 应 fallback。
-  (define-values (s-hidden _a) (editor-toggle-panel! ed1 s-docs-hidden-source 'docs))
-  (check-false (editor-panel-visible? s-hidden 'docs))
+  (define-values (s-hidden _a) (editor-toggle-pane! ed1 s-docs-hidden-source 'docs))
+  (check-false (editor-pane-visible? s-hidden 'docs))
   (define s-back (editor-switch-area s-hidden 1))
   (check-not-eq? (layout-focus (state-layout s-back)) 'docs)
-  (check-true (eq? (editor-focus-panel-kind s-back) 'editor))
+  (check-true (eq? (editor-focus-pane-kind s-back) 'editor))
   (check-unique-views! s-back))
 
 ;;; ════════════════ derived buffer 在 inactive area 删除 ════════════════

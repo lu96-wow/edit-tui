@@ -12,7 +12,9 @@
 ;;; engine 生命周期 / 查询在 store.rkt；view action 解释在 apply.rkt。
 
 (require racket/string
-         "../../../core/editor.rkt"
+         "../../../rebuild/core/api/value.rkt"
+         "../../../rebuild/core/api/buffer.rkt"
+         "../../../rebuild/core/api/view.rkt"
          "store.rkt")
 
 (provide projection-set-content!
@@ -37,7 +39,7 @@
 ;;; 不产生新的 UI 历史。face 在文本变化时整组重写，避免行号位移后旧 face
 ;;; 贴到错误行；selection 更新单独走路径 2。
 ;;;
-;;; #:readonly-prefix n  首行前 n 个字符标成 readonly（输入栏 prompt 前缀）
+;;; #:readonly-prefix n  首行前 n 个字符是输入栏 prompt 前缀（用于定位 prefix-face）
 ;;; #:prefix-face face   这 n 个字符用不同 face（只在前缀非空时生效）
 (define (common-prefix-length a b)
   (define n (min (string-length a) (string-length b)))
@@ -91,17 +93,15 @@
     (when face (buffer-face-line! b i face))))
 
 (define (write-projection-prefix! b lines readonly-prefix prefix-face)
-  (when (and (pair? lines) (positive? readonly-prefix))
+  (when (and prefix-face (pair? lines) (positive? readonly-prefix))
     (define n (min readonly-prefix (string-length (car lines))))
-    (define r (range (point 0 0) (point 0 n)))
-    (buffer-readonly-range! b r #t)
-    (when prefix-face (buffer-face-range! b r prefix-face))))
+    (buffer-face-range! b (range (point 0 0) (point 0 n)) prefix-face)))
 
 (define (projection-set-content! e vid lines faces
                                   #:readonly-prefix [readonly-prefix 0]
                                   #:prefix-face [prefix-face #f]
                                   #:base-version [base-version #f])
-  (define v (engine-view-object e vid))
+  (define v (store-view-object e vid))
   (cond
     [(not v) #f]
     [else
@@ -162,9 +162,6 @@
                                                   (offset->point old-text old-end))
                                            inserted))
               (buffer-reset-history! b #f)
-              ;; readonly prefix 不属于文本轨：先清再按新内容重设。
-              (when (or (positive? prev-ro) (positive? readonly-prefix))
-                (buffer-readonly-all! b #f))
               ;; face 只重写变化行：
               ;;   · 公共前缀 / 后缀行文本没变，只在该行 face 变了时更新；
               ;;   · 行数变了，变化块之后全部重写，避免行号位移后旧 face 贴错行。
@@ -204,8 +201,7 @@
 ;; 兼容旧 derived 整篇入口 / 需要强制 full 的调用；正常 derived 投影使用
 ;; derived-write 的 doc 级基线 + 按行增量，不走这里。
 (define (projection-forget-content! e vid)
-  (set-engine-projection-cache! e (hash-remove (engine-projection-cache e) vid))
-  (set-engine-face-track-cache! e (hash-remove (engine-face-track-cache e) vid)))
+  (store-forget-view-caches! e vid))
 
 (define (full-projection-write! e vid b cache lines faces readonly-prefix prefix-face)
   ;; 投影 view（filetree / status / input）不是用户可撤销的文档；
@@ -340,7 +336,7 @@
 (define (projection-set-face-track! e vid face-track
                                      #:key [key #f]
                                      #:base-version [base-version #f])
-  (define v (engine-view-object e vid))
+  (define v (store-view-object e vid))
   (define current-version (and v (buffer-version (view-buffer v))))
   (cond
     [(not v) #f]
@@ -379,7 +375,7 @@
 (define (projection-set-face-lines! e vid face-lines
                                      #:key [key #f]
                                      #:base-version [base-version #f])
-  (define v (engine-view-object e vid))
+  (define v (store-view-object e vid))
   (define current-version (and v (buffer-version (view-buffer v))))
   (cond
     [(not v) #f]
@@ -417,7 +413,7 @@
 
 ;; 光标单独写：内容同步不应该每帧把用户移动过的光标按回去。
 (define (projection-set-cursor! e vid line #:column [column 0])
-  (define v (engine-view-object e vid))
+  (define v (store-view-object e vid))
   (cond
     [(not v) (void)]
     [else

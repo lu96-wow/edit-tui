@@ -4,7 +4,7 @@
 ;;;
 ;;; 插件只发 action；这里负责：
 ;;;   · 创建 derived mirror
-;;;   · 挂到源 view 所在 panel
+;;;   · 挂到源 view 所在 pane
 ;;;   · bind / unbind plugin-state
 ;;;   · 把镜像反译 action 写成源 user doc 的整行替换
 ;;;
@@ -30,21 +30,20 @@
 (define (flash state text)
   (values (state-with-flash state text) '()))
 
-;; 重新挂 mirror 需要 source view 真正在 layout 里；resource-views 里可能还有
+;; 重新挂 mirror 需要 source view 真正在 layout 里；doc 的 view 里可能还有
 ;; 被 C-w d detach 的 view。
-(define (attached-source-view-id state source-doc-id)
-  (define r (state-resource-for-doc state source-doc-id))
-  (and r
-       (for/first ([vid (in-list (resource-views r))]
-                   #:when (editor-view-panel-id state vid))
-         vid)))
+(define (source-view-ids ed source-doc-id)
+  (or (editor-view-ids-for-doc ed source-doc-id) '()))
 
-(define (source-view-id state source-doc-id)
-  (define r (state-resource-for-doc state source-doc-id))
-  (or (attached-source-view-id state source-doc-id)
-      (and r
-           (pair? (resource-views r))
-           (car (resource-views r)))))
+(define (attached-source-view-id ed state source-doc-id)
+  (for/first ([vid (in-list (source-view-ids ed source-doc-id))]
+              #:when (editor-view-pane-id state vid))
+    vid))
+
+(define (source-view-id ed state source-doc-id)
+  (or (attached-source-view-id ed state source-doc-id)
+      (let ([views (source-view-ids ed source-doc-id)])
+        (and (pair? views) (car views)))))
 
 (define (focus-view! ed state vid)
   (define-values (state* actions attached?)
@@ -61,10 +60,10 @@
         (values s #t)
         (editor-attach-view-as-tab! s source-vid mirror-vid))))
 
-;; C-w d 只 detach mirror panel；M-l / focus 时把已有 mirror 重新挂回去。
+;; C-w d 只 detach mirror pane；M-l / focus 时把已有 mirror 重新挂回去。
 (define (bilingual-focus-mirror! ed state mirror-vid)
   (cond
-    [(editor-view-panel-id state mirror-vid)
+    [(editor-view-pane-id state mirror-vid)
      (focus-view! ed state mirror-vid)]
     [else
      (define mirror-did (editor-view-doc-id ed mirror-vid))
@@ -75,7 +74,7 @@
         (flash state "bilingual: mirror view is detached")]
        [else
         (define source-vid
-          (attached-source-view-id state (pair-source-doc-id p)))
+          (attached-source-view-id ed state (pair-source-doc-id p)))
         (cond
           [(not source-vid)
            (flash state
@@ -111,7 +110,7 @@
        [existing
         (bilingual-focus-mirror! ed state (pair-mirror-view-id existing))]
        [else
-        (define source-vid (source-view-id state source-doc-id))
+        (define source-vid (source-view-id ed state source-doc-id))
         (cond
           [(not source-vid)
            (flash state "bilingual: source has no view")]
@@ -137,7 +136,7 @@
                 (bilingual-bind! state2 ps2 source-doc-id did vid tr-id))
               (define state4 (set-plugin-state state2 ps3))
               ;; 焦点始终只有一个，由 core 的 focused-border 表达；不再给
-              ;; source / mirror panel 设置常驻的 pair 边框色，避免非焦点 panel
+              ;; source / mirror pane 设置常驻的 pair 边框色，避免非焦点 pane
               ;; 看起来也像被 focus。
               (values (state-with-flash
                        state4
@@ -161,7 +160,7 @@
      (define-values (_state2 ps2)
        (bilingual-unbind! state1 ps1 source-doc-id))
      (define state3 (set-plugin-state state1 ps2))
-     (define source-vid (source-view-id state3 source-doc-id))
+     (define source-vid (source-view-id ed state3 source-doc-id))
      ;; 从 mirror 上 M-l 关闭时，把焦点还给 source。否则焦点可能落到
      ;; sidebar / filetree，下一次 M-l 不会按 source buffer 的语义重新打开。
      (define-values (state4 actions4)
@@ -185,7 +184,7 @@
 
 (define (bilingual-replace-source-lines! ed state source-doc-id
                                          start-line end-line lines)
-  (define vid (source-view-id state source-doc-id))
+  (define vid (source-view-id ed state source-doc-id))
   (cond
     [(not vid)
      (flash state "bilingual: source no longer has a view")]

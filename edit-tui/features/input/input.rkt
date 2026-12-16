@@ -2,14 +2,16 @@
 
 ;;; edit-tui/features/input/input.rkt —— 单行输入栏（状态 / 编辑 / 投影）
 ;;;
-;;; 输入栏是 status panel 的第二个 view。
+;;; 输入栏是 status pane 的第二个 view。
 ;;; prefix 完整写进 buffer，并标记 readonly + input-prompt face；
 ;;; 光标可以走进 prefix 查看，但编辑只作用于 prefix 之后的文本。
 
 (require racket/string
          "../../core/command/api.rkt"
          "../../core/layout/api.rkt"
-         "../../editor/api.rkt")
+         "../../editor/api/state.rkt"
+         "../../editor/api/view.rkt"
+         "../../editor/api/layout.rkt")
 
 (provide (struct-out input-state)
          make-input-state
@@ -33,7 +35,7 @@
 
 (struct input-state
   (active?
-   panel-id
+   pane-id
    status-view
    input-view
    kind
@@ -44,10 +46,10 @@
    context)     ; 宿主 / prompt 使用的任意纯数据
   #:transparent)
 
-(define (make-input-state #:panel-id panel-id
+(define (make-input-state #:pane-id pane-id
                           #:status-view status-view
                           #:input-view input-view)
-  (input-state #f panel-id status-view input-view #f "" "" 0 #f #f))
+  (input-state #f pane-id status-view input-view #f "" "" 0 #f #f))
 
 (define (input-state-of state)
   (state-input state))
@@ -75,8 +77,8 @@
   ;; 用 seed 而不是 active input：open 时 modal 可能还不是 input。
   (define s (state-input-seed state))
   (define-values (l ok?)
-    (layout-panel-set-active-view (state-layout state)
-                                  (input-state-panel-id s)
+    (layout-pane-set-active-view (state-layout state)
+                                  (input-state-pane-id s)
                                   view-id))
   (if ok? (state-with-layout state l) state))
 
@@ -88,7 +90,7 @@
     [(not s) state]
     [else
      (define prev (or (input-state-prev-focus s)
-                      (editor-focus-panel-id state)))
+                      (editor-focus-pane-id state)))
      (define s* (struct-copy input-state s
                              [active? #t]
                              [kind kind]
@@ -101,7 +103,7 @@
      (state-with-layout
       (state-with-pending state1 '())
       (layout-set-focus (state-layout state1)
-                        (input-state-panel-id s*)))]))
+                        (input-state-pane-id s*)))]))
 
 (define (editor-input-close state)
   (define s (input-state-of state))

@@ -7,8 +7,10 @@
          (except-in racket/list range)
          racket/path
          "../core/api.rkt"
+         "../../rebuild/core/api/buffer.rkt"
+         "../../rebuild/core/api/view.rkt"
          "../core/layout/api.rkt"
-         (prefix-in p: "../core/panel/api.rkt")
+         (prefix-in p: "../core/pane/api.rkt")
          "../editor/host-api.rkt"
          "../edit.rkt"
          "../features/placement/api.rkt"
@@ -22,10 +24,10 @@
   (display-to-file text p #:exists 'replace)
   p)
 
-(define (panel-id-sort-key x) (format "~a" x))
+(define (pane-id-sort-key x) (format "~a" x))
 (define (sorted-panel-ids l)
-  (sort (layout-panel-ids l)
-        (λ (a b) (string<? (panel-id-sort-key a) (panel-id-sort-key b)))))
+  (sort (layout-pane-ids l)
+        (λ (a b) (string<? (pane-id-sort-key a) (pane-id-sort-key b)))))
 
 (define (find-resource rs path)
   (for/first ([r (in-list (resources-list rs))]
@@ -54,14 +56,14 @@
 
 ;; 切一个 editor panel，再打开 b。
 (define-values (s6 _a6) (editor-split! ed s5s 'right))
-(define panel-count (length (layout-panel-ids (state-layout s6))))
-(define focus-pid (editor-focus-panel-id s6))
+(define panel-count (length (layout-pane-ids (state-layout s6))))
+(define focus-pid (editor-focus-pane-id s6))
 (define focus-vid (editor-focus-view-id s6))
 (define-values (s7 _a7) (editor-open-file! ed s6 b))
 (define vb (editor-placement-view-id s7))
 (define-values (s8 _a8) (editor-placement-commit ed s7))
 (define saved-panel-ids (sorted-panel-ids (state-layout s8)))
-(define saved-focus-pid (editor-focus-panel-id s8))
+(define saved-focus-pid (editor-focus-pane-id s8))
 (define saved-focus-vid (editor-focus-view-id s8))
 (define saved-current-area (state-current-area s8))
 (define saved-a-text (engine-doc-text (editor-engine ed) (resource-doc-id (find-resource (state-resources s8) a-path))))
@@ -93,7 +95,7 @@
 (define s10 (load-editor-session! ed2 s9 #:workspace-root root))
 
 (check-equal? (sorted-panel-ids (state-layout s10)) saved-panel-ids)
-(check-equal? (editor-focus-panel-id s10) saved-focus-pid)
+(check-equal? (editor-focus-pane-id s10) saved-focus-pid)
 (check-equal? (editor-focus-view-id s10) saved-focus-vid)
 (check-equal? (state-current-area s10) saved-current-area)
 
@@ -120,14 +122,14 @@
 (define-values (s12 _a12) (editor-open-file! ed s11 c))
 (define vc (editor-placement-view-id s12))
 (define-values (s13 _a13) (editor-placement-commit ed s12))
-(define area2-focus-pid (editor-focus-panel-id s13))
+(define area2-focus-pid (editor-focus-pane-id s13))
 (define area2-focus-vid (editor-focus-view-id s13))
 (check-true (save-editor-session! ed s13 #:workspace-root root))
 
 (define-values (ed3 s14) (make-editor-app #:workspace-root root))
 (define s15 (load-editor-session! ed3 s14 #:workspace-root root))
 (check-equal? (state-current-area s15) 2)
-(check-equal? (editor-focus-panel-id s15) area2-focus-pid)
+(check-equal? (editor-focus-pane-id s15) area2-focus-pid)
 (check-equal? (editor-focus-view-id s15) area2-focus-vid)
 (check-true (hash-has-key? (state-areas s15) 1))
 (define va-loc (editor-view-location s15 va))

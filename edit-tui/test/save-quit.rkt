@@ -38,7 +38,7 @@
 (define-values (s2b actions2b) (editor-input-submit! ed s2a))
 (check-false (editor-input-active? s2b))
 (check-equal? (file->string target) (engine-view-text (editor-engine ed) vid))
-(define r (state-resource-for-view s2b vid))
+(define r (editor-resource-for-view ed s2b vid))
 (check-equal? (resource-path r) (resource-normalize-path target))
 
 ;; 编辑 -> dirty -> C-s 走 save-confirm
@@ -49,7 +49,7 @@
 (define-values (s4b _a4b) (editor-input-submit! ed s4a))
 (check-false (editor-input-active? s4b))
 (check-true (string-contains? (file->string target) "x"))
-(define r2 (state-resource-for-view s4b vid))
+(define r2 (editor-resource-for-view ed s4b vid))
 (check-false (resource-dirty? r2 (engine-doc-version (editor-engine ed)
                                                      (resource-doc-id r2))))
 

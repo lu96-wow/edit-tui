@@ -8,7 +8,11 @@
 ;;; 查找状态放在 session 的 find slot；不写 plugin-state。
 
 (require racket/string
-         "../../editor/api.rkt"
+         "../../editor/api/state.rkt"
+         "../../editor/api/read.rkt"
+         "../../editor/api/edit.rkt"
+         "../../editor/api/value.rkt"
+         "../../editor/api/layout.rkt"
          "../input/api.rkt"
          "model.rkt")
 

@@ -15,8 +15,11 @@
 ;;;
 ;;; #:base-version 是 CAS：异步投影结果不能覆盖已经变化的文本。
 
-(require "../../../core/editor.rkt"
+(require "../../../rebuild/core/api/buffer.rkt"
+         "../../../rebuild/core/api/view.rkt"
+         "../../../rebuild/core/api/value.rkt"
          "store.rkt"
+         "read.rkt"
          "projection-write.rkt")
 
 (provide engine-set-derived-content!
@@ -35,10 +38,7 @@
 ;; 失效即可；下一次通过旧 API 写时会自己重建。
 (define (forget-derived-view-caches! e did)
   (for ([vid (in-list (or (engine-view-ids-for-doc e did) '()))])
-    (set-engine-projection-cache!
-     e (hash-remove (engine-projection-cache e) vid))
-    (set-engine-face-track-cache!
-     e (hash-remove (engine-face-track-cache e) vid))))
+    (store-forget-view-caches! e vid)))
 
 ;;; ════════════════ 行 diff ════════════════
 
@@ -138,7 +138,7 @@
        (let ()
          ;; 兼容整篇入口：先破坏 derived 投影基线，下一次 projection 写走 full。
          (define did (engine-view-doc-id e vid))
-         (when did (engine-forget-derived-projection! e did))
+         (when did (store-forget-derived-projection! e did))
          (projection-forget-content! e vid)
          (projection-set-content! e vid lines faces
                                   #:base-version base-version))))

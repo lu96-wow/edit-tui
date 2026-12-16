@@ -14,7 +14,7 @@
  (all-from-out "config.rkt")
 
  ;; 节点 / layout 状态
- make-leaf leaf? leaf-panel-id
+ make-leaf leaf? leaf-pane-id
  (struct-out split)
  (struct-out layout)
  layout-empty? layout-node? layout-tree?
@@ -24,41 +24,41 @@
  layout-set-focus
  layout-solve-key
 
- ;; panel 资源
- layout-panel-add layout-panel-add-view layout-panel layout-panel-resources layout-panel-ids
- layout-panel-for-view
- layout-visible-panel-ids layout-panel-update
- layout-panel-visible? layout-panel-fixed-size layout-subtree-visible?
+ ;; pane 资源
+ layout-pane-add layout-pane-add-view layout-pane layout-pane-resources layout-pane-ids
+ layout-pane-for-view
+ layout-visible-pane-ids layout-pane-update
+ layout-pane-visible? layout-pane-fixed-size layout-subtree-visible?
 
- ;; panel 内 view 切换
- layout-panel-view-ids
- layout-panel-active-view
- layout-panel-set-active-view
- layout-panel-cycle-active-view
+ ;; pane 内 view 切换
+ layout-pane-view-ids
+ layout-pane-active-view
+ layout-pane-set-active-view
+ layout-pane-cycle-active-view
 
  ;; 结构
  find-parent-split
  find-split
  update-split
  layout-split
- layout-panel-attach
- layout-panel-remove
- layout-panel-clear-content
- layout-panel-set-fixed
- layout-panel-resize
+ layout-pane-attach
+ layout-pane-remove
+ layout-pane-clear-content
+ layout-pane-set-fixed
+ layout-pane-resize
  layout-split-set-ratio
 
  ;; 隐藏 / 显示 / 焦点回退
- layout-panel-hide
- layout-panel-show
+ layout-pane-hide
+ layout-pane-show
  layout-focus-fallback
 
  ;; layout-solve
  layout-solve
- layout-solution? layout-solution-panel-rects
+ layout-solution? layout-solution-pane-rects
  layout-solution-split-rects layout-solution-seams
- layout-panel-rects layout-split-rects
- layout-seams layout-seam-at layout-panel-id-at
+ layout-pane-rects layout-split-rects
+ layout-seams layout-seam-at layout-pane-id-at
 
  ;; 接缝 / 拖动
  seam? seam-split-id seam-axis seam-rect
