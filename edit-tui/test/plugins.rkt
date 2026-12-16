@@ -94,9 +94,9 @@
 (define-values (_s5* _a6) (editor-insert! ed5 s5 1 "\n"))
 (check-equal? (engine-view-text e5 1) "  (\n")
 
-;;; text mode 不自动配对
+;;; text mode 也通用自动配对
 (define-values (e6 ed6 s6) (make-test-editor "" 0 0 "test.txt"))
 (define-values (_s6* _a7) (editor-insert! ed6 s6 1 "("))
-(check-equal? (engine-view-text e6 1) "(")
+(check-equal? (engine-view-text e6 1) "()")
 
 (displayln "edit-tui/test/plugins.rkt: ok")

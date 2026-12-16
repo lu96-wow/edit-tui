@@ -8,13 +8,14 @@
 (require racket/string
          "../../editor/api.rkt"
          "../../lang/racket/api.rkt"
-         (only-in "../../lang/c/api.rkt" c-local-def)
+         (only-in "../../lang/c/api.rkt" c-local-def c-identifier-at)
          "../../features/open-buffers/api.rkt"
          "model.rkt")
 
 (provide docs-show-name!
          docs-visible?
-         docs-local-snippet)
+         docs-local-snippet
+         docs-lookup-current-word!)
 
 (define (docs-visible? state ps)
   (and (docs-state? ps)
@@ -58,8 +59,9 @@
                [name (and (pair? lines) (car lines))]))
 
 ;; 立即显示本地预览；同时提交异步 docs job。
+;; force? = #f 时，当前文档被锁定时只把新结果排到队尾，不切换显示。
 ;; → (values state' docs-ps' actions)
-(define (docs-show-name! ed state ps name)
+(define (docs-show-name! ed state ps name #:force? [force? #f])
   (cond
     [(not (docs-state? ps)) (values state ps '())]
     [(not (docs-visible? state ps)) (values state ps '())]
@@ -71,12 +73,32 @@
        (if (and ws did (workspace-doc ws did))
            (hash)
            (editor-open-texts ed state)))
-     (define ps1 (set-docs-lines ps (local-preview-lines text name ws did mode)))
-     ;; 新内容从第一条开始显示；用户之后仍可自己滚 docs 面板。
-     (editor-set-view-cursor! ed (docs-state-view ps1) 0 #:column 0)
-     (editor-ensure! ed state (docs-state-view ps1))
+     (define cur-entry (docs-current-entry ps))
+     (define block-display?
+       (and (not force?) cur-entry (docs-entry-locked? cur-entry)))
+     (define same-name-content?
+       (and (not block-display?)
+            (let ([cur-name (docs-state-name ps)])
+              (and cur-name
+                   (string=? (format "~a" cur-name) (format "~a" name))
+                   (not (equal? (docs-state-lines ps) '("No docs yet")))))))
+     (define ps1
+       (cond
+         [block-display? (docs-state-clear-pending ps)]
+         ;; 同一个词再次查询：不先覆写成 loading 预览，避免内容闪烁 / 光标回顶。
+         [same-name-content? (docs-state-pending-silent ps)]
+         [else (docs-state-set-preview
+                ps
+                (local-preview-lines text name ws did mode))]))
+     (when (docs-state-pending-display? ps1)
+       ;; 新内容从第一条开始显示；用户之后仍可自己滚 docs 面板。
+       (editor-set-view-cursor! ed (docs-state-view ps1) 0 #:column 0)
+       (editor-ensure! ed state (docs-state-view ps1)))
      (cond
-       [(not text) (values state ps1 '())]
+       [(not text)
+        (values state
+                (if block-display? ps1 (docs-state-fail-query ps1))
+                '())]
        [else
         (define-values (state2 job)
           (state-submit-job state 'docs
@@ -85,3 +107,20 @@
         (values state2
                 (struct-copy docs-state ps1 [request-id (job-id job)])
                 '())])]))
+
+;; C-d w / M-d：查当前光标所在标识符的文档（显式查询，绕过锁定显示限制）。
+(define (docs-lookup-current-word! ed state ps)
+  (define vid (editor-focus-view-id state))
+  (define text (and vid (editor-view-text ed vid)))
+  (define line (and vid (editor-view-point-line ed vid)))
+  (define col (and vid (editor-view-point-column ed vid)))
+  (define did (and vid (editor-view-doc-id ed vid)))
+  (define mode (and did (state-doc-mode state did)))
+  (define name
+    (and text line col
+         (case mode
+           [(c) (c-identifier-at text line col)]
+           [else (identifier-at text line col)])))
+  (cond
+    [name (docs-show-name! ed state ps name #:force? #t)]
+    [else (values (state-with-flash state "docs: no identifier") ps '())]))

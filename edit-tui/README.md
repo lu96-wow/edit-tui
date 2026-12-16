@@ -32,14 +32,15 @@
 - `editor/timer.rkt`：timer runtime + `timer-event` + 插件 `#:handle-timer`。
 - `editor/overlay.rkt`：插件浮层描述，host 转 core panel。
 - `plugins/completion/`：本地候选 / debounce / overlay 菜单 / 接受；候选包含 prefix 本身，但只有存在其他候选时才显示 popup；workspace 提供跨 buffer 的 analysis / require 导出，缺省时退回当前 buffer + open-text 解析。
-- `plugins/docs/`：docs 面板 / 本地预览 / 异步库文档 / C-x d；本地定义优先查 workspace，面板隐藏时 M-d 与 docs sync 走统一开关，不提交解析 job。
+- `plugins/docs/`：docs 面板 / 本地预览 / 异步库文档 / C-x d；FIFO 文档队列（`C-d ←/→` 导航不重排、新查询追加队尾、超限淘汰队首未锁定项）、`C-d l` 锁定、`C-d w` 查当前词；查询失败时保留已有文档内容；本地定义优先查 workspace，面板隐藏时不提交解析 job。
 - `editor/points.rkt`：插入点表（name / kind / phases / context），make-hook 校验 operation/phase。
 - `editor/hooks.rkt`：typed hook 扩展点 + 有序 pipeline。
 - `editor/contributions.rkt`：非 hook 扩展点的统一 registry（sync / overlay / timer / job-service / job-result）。
 - `editor/plugin.rkt`：插件描述 + 字段聚合；`editor/plugin-runtime.rkt`：registry 执行器。
 - `editor/plugin.rkt`：最小插件值（id / state / hooks / commands）。
-- `plugins/pair/`：括号自动配对。
+- `plugins/pair/`：括号自动配对；所有文件通用（Racket / C 使用各自字面量表，其余 mode 使用通用 `()[]{}""''` 表）。
 - `plugins/indent/`：Enter 换行按当前行前导空白对齐。
+- `plugins/bracket-color/`：所有非 Racket / C 的 user 文档通用括号深度底色 / 括号提亮 / 配对括号高亮；Racket 与 C 分别在各自 color 插件里合成同一套括号 face，C 同时保留语法高亮。
 - `plugins/racket-color/`：Racket 语法 / 同词 / 括号着色。async 下由 face worker 合成完整 face track 并直接写 document face，写完整轨一次 swap；主线程只提交「版本 + 焦点」请求，paint signal 后重绘一次。sync 模式保留原来的主线程增量写回。括号深度背景（括号字符从同层背景色提亮），光标在括号上时高亮严格配对的括号，未匹配 / 字符串 / 注释里的括号不参与。
 - `lang/c/` + `plugins/c-color/`：`.c` / `.h` C 模式；C / POSIX / Linux lib 与 `#include` 头文件补全；语法着色（async 走同一个 face worker，sync 走主线程增量写回）；`M-d` 文档（只查 C 的 man 3/2/3p/7，不使用 shell 的 `man printf`；内置索引兜底；完整 libc 文档需安装 `man-pages` / `manpages-dev`；中文页可选 `manpages-zh` / `man-pages-zh`，可用 `EDIT_C_MAN_LOCALE=zh_CN` 强制中文）；C 括号配对 / Enter 保持当前行缩进。
 - `plugins/layout/`：通过 `commands` 贡献 split / focus / resize 模式 / close 键位。
@@ -142,6 +143,7 @@ edit-tui/
     indent/plugin.rkt
     racket-color/plugin.rkt
     c-color/plugin.rkt
+    bracket-color/plugin.rkt
     layout/plugin.rkt
     filetree/plugin.rkt
     resources/plugin.rkt
@@ -356,7 +358,7 @@ editor 的 `resource-stack` 存在 resource 上；同一个 panel 换 active vie
 持久模式用 `mode-command`：值里带一张独占 `command-table`，执行后方向键
 可以单键连续执行，直到 `mode-exit-command`。模式表仍走同一套 owner /
 guard / 异常处理，插件状态按原 owner 写回。
-`plugins/layout` 贡献全局 `C-w` / `C-x` / `C-d`（`C-w d` close panel）；filetree / resources 命令放在
+`plugins/layout` 贡献全局 `C-w` / `C-x`（`C-w d` close panel）；docs 队列命令 `C-d ←/→/l/w` 由 docs 插件贡献；filetree / resources 命令放在
 自己的局部 scope。completion 打开时通过 `#:key-owner` 把 completion scope 叠在
 focus scope 上面。
 
@@ -483,7 +485,6 @@ C-w c          进入 resize 模式
 C-x ←→↑↓       焦点在 editor panel 间移动
 C-x t          手动全量翻译当前 bilingual pair
 C-w d          关闭当前 editor panel
-C-d            同上（兼容）
                最后一个 editor 只清空 views，保留 panel slot
 C-s            保存 / save-as / 确认
 C-q q          退出，不保存会话状态（dirty -> 确认 / save-as）
@@ -494,6 +495,9 @@ Tab            下一个候选
 Enter          接受候选（菜单关闭时仍是普通换行）
 Esc / C-g      关闭补全
 M-d            查看光标处标识符文档
+C-d w          查询当前光标词的文档
+C-d ← / →      在文档队列中前 / 后切换（不改变入队顺序）
+C-d l          锁定 / 解锁当前文档（锁定后自动查询不切走当前显示）
 M-l            双语：打开 / 聚焦 / 关闭当前 Racket buffer 的 mirror
 C-x d          显 / 隐 docs panel
 M-0..M-9       切到编辑区 0..9（默认 1；输入栏 / placement 中不生效）
@@ -717,7 +721,7 @@ racket edit-tui/test/layers.rkt
 - plugin-api / host-api 分层（runner / open / prompt 只在 host-api）。
 - bilingual：源 user doc ↔ derived mirror，行级双向映射；默认 side-by-side split，split 失败退回 tab；源 -> mirror 走 timer debounce + job 异步投影，反译回源同步；单翻译表；两个 view 的 viewport 行同步、列按光标行长度比例（不按顶部行）；焦点由 core 的 focused-border 表达，mirror face 逐词同步源属性；镜像无 resource / history，源为权威；
 - completion：debounce / 本地候选 / overlay / 接受 / docs 联动；
-- docs：本地预览 + 异步库文档 + C-x d / M-d；
+- docs：本地预览 + 异步库文档 + C-x d / M-d；FIFO 队列 / C-d ←→ / C-d l / C-d w；
 - 关闭 panel 只摘 panel，view / resource 保留；
 - 不再使用 `▸/▾` 或目录 `/` 后缀来区分类型；
 - face：`filetree-root` / `filetree-dir` / `filetree-open` / `filetree-file`；

@@ -63,7 +63,6 @@
    [(key 'x 'ctrl) (key 'right) (focus-command 'right)]
    [(key 'x 'ctrl) (key 'up)    (focus-command 'up)]
    [(key 'x 'ctrl) (key 'down)  (focus-command 'down)]
-   [(key 'd 'ctrl)              close-command]
    [(key 'x 'ctrl) (key 'b)     cycle-sidebar-command]
    [(key 'x 'ctrl) (key (string->symbol "]")) next-tab-command]
    [(key 'x 'ctrl) (key (string->symbol "[")) prev-tab-command]

@@ -14,11 +14,20 @@
 (require racket/string
          "../../editor/api.rkt"
          "../../lang/racket/api.rkt"
-         "../../lang/c/api.rkt")
+         "../../lang/c/api.rkt"
+         (only-in "../../lang/shared/bracket.rkt"
+                  generic-bracket-stack-after-lines))
 
 (provide pair-plugin)
 
 ;; mode -> alist open . close
+(define default-pair-specs
+  (list (cons #\( #\))
+        (cons #\[ #\])
+        (cons #\{ #\})
+        (cons #\" #\")
+        (cons #\' #\')))
+
 (define pair-specs
   (hash
    'racket
@@ -26,23 +35,18 @@
          (cons #\[ #\])
          (cons #\{ #\})
          (cons #\" #\"))
-   'c
-   (list (cons #\( #\))
-         (cons #\[ #\])
-         (cons #\{ #\})
-         (cons #\" #\")
-         (cons #\' #\'))))
+   'c default-pair-specs))
 
+;; 所有 mode 都参与配对：racket / c 用专属表，其余文件（text 等）用通用表。
 (define (code-mode ctx)
   (define ed (edit-context-editor ctx))
   (define state (edit-context-state ctx))
   (define vid (edit-context-view-id ctx))
   (define did (editor-view-doc-id ed vid))
-  (define mode (and did (state-doc-mode state did)))
-  (and (memq mode '(racket c)) mode))
+  (or (and did (state-doc-mode state did)) 'text))
 
 (define (pair-specs-for mode)
-  (or (hash-ref pair-specs mode #f) '()))
+  (hash-ref pair-specs mode default-pair-specs))
 
 (define (pair-close-char mode c)
   (define p (assv c (pair-specs-for mode)))
@@ -144,20 +148,27 @@
                     (substring line (c-token-start t)
                                (min (c-token-end t) (string-length line))))))))
 
+(define (fold-bracket-chars chars stack)
+  (for/fold ([st stack]) ([ch (in-string chars)])
+    (cond
+      [(bracket-open? ch) (cons ch st)]
+      [(bracket-close? ch)
+       (if (and (pair? st) (eqv? (car st) (matching-open ch)))
+           (cdr st)
+           st)]
+      [else st])))
+
 (define (bracket-stack-before-caret ctx mode)
   (define prefix (text-before-caret ctx))
   (and prefix
-       (let ([chars (if (eq? mode 'racket)
-                        (racket-bracket-chars prefix)
-                        (c-bracket-chars prefix))])
-         (for/fold ([stack '()]) ([ch (in-string chars)])
-           (cond
-             [(bracket-open? ch) (cons ch stack)]
-             [(bracket-close? ch)
-              (if (and (pair? stack) (eqv? (car stack) (matching-open ch)))
-                  (cdr stack)
-                  stack)]
-             [else stack])))))
+       (case mode
+         [(racket)
+          (fold-bracket-chars (racket-bracket-chars prefix) '())]
+         [(c)
+          (fold-bracket-chars (c-bracket-chars prefix) '())]
+         [else
+          (generic-bracket-stack-after-lines
+           (string-split prefix "\n" #:trim? #f))])))
 
 (define (closer-owned? ctx mode open)
   (define stack (bracket-stack-before-caret ctx mode))
@@ -173,8 +184,7 @@
   (define text (edit-context-text ctx))
   (define mode (code-mode ctx))
   (cond
-    [(or (not mode)
-         (not text)
+    [(or (not text)
          (not (= 1 (string-length text))))
      (values ctx ps '() #t)]
     [else

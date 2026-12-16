@@ -46,7 +46,6 @@ edit 快捷键
   C-w ←→↑↓         拆分当前 editor（新 panel 为空）
   C-x ←→↑↓         焦点在 editor panel 间移动
   C-w d            关闭当前 editor panel
-  C-d              同 C-w d（兼容键位）
   C-w c            进入 resize 模式
     ←→↑↓           变窄 / 变宽 / 变高 / 变矮
     C-b / Esc      退出 resize 模式
@@ -65,6 +64,9 @@ edit 快捷键
   M-E              清空 error panel
   C-x d            显 / 隐 docs panel
   M-d              查看光标处标识符文档
+  C-d w            查询当前光标词的文档
+  C-d ← / →        在文档队列中前 / 后切换
+  C-d l            锁定 / 解锁当前文档
   M-l              双语：打开 / 聚焦 / 关闭当前 Racket buffer 的 mirror
   C-x t            手动全量翻译当前 bilingual pair
 
