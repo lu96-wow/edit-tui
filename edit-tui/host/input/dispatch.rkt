@@ -203,6 +203,16 @@
     [(clear-errors-command? value)
      (values (state-clear-errors state) '())]
     [(help-command? value) (editor-open-help! ed state)]
+    [(toggle-line-numbers-command? value)
+     (cond
+       [(or (not vid) (not (editor-focused? state)))
+        (flash state "line numbers: focus is not editor")]
+       [else
+        (define on? (editor-toggle-line-numbers! ed vid))
+        (values (state-with-flash
+                 state
+                 (if on? "line numbers: on" "line numbers: off"))
+                '())])]
     [(switch-area-command? value)
      (values (editor-switch-area state (switch-area-command-area-id value))
              '())]

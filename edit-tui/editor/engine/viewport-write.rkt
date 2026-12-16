@@ -8,10 +8,25 @@
 (require "../../../core/editor.rkt"
          "store.rkt")
 
-(provide engine-set-view-anchor-point!)
+(provide engine-set-view-anchor-point!
+         engine-set-view-line-numbers!
+         engine-toggle-view-line-numbers!)
 
 (define (engine-set-view-anchor-point! e vid p)
   (define v (engine-view-object e vid))
   (when v
     (view-scroll-to-point! v p))
   (void))
+
+(define (engine-set-view-line-numbers! e vid on?)
+  (define v (engine-view-object e vid))
+  (when (and v (not (equal? (and (view-line-numbers? v) #t) (and on? #t))))
+    (view-toggle-line-numbers! v))
+  (void))
+
+(define (engine-toggle-view-line-numbers! e vid)
+  (define v (engine-view-object e vid))
+  (and v
+       (let ([on? (not (view-line-numbers? v))])
+         (view-toggle-line-numbers! v)
+         on?)))

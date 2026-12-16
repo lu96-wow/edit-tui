@@ -29,6 +29,7 @@
          (struct-out clear-errors-command)
          (struct-out switch-area-command)
          (struct-out help-command)
+         (struct-out toggle-line-numbers-command)
          navigation-command-table
          editor-base-command-table
          global-base-command-table
@@ -51,6 +52,7 @@
 (struct clear-errors-command () #:transparent)
 (struct switch-area-command (area-id) #:transparent)
 (struct help-command () #:transparent)
+(struct toggle-line-numbers-command () #:transparent)
 
 (define (nav dir) (move-command dir #f))
 (define (nav-shift dir) (move-command dir #t))
@@ -87,6 +89,7 @@
     [(key 'tab)       (insert-command "  ")]
     [(key 'k 'ctrl)   (kill-line-command)]
     [(key 'x 'ctrl) (key 'f) (find-command)]
+    [(key 'x 'ctrl) (key 'n) (toggle-line-numbers-command)]
     [(key 'x 'ctrl) (key 'c) (key 'f) (replace-selection-command 'full)]
     [(key 'x 'ctrl) (key 'c) (key 's) (replace-selection-command 'substring)]
     [(key 'left 'ctrl)  (find-prev-command)]

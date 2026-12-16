@@ -453,10 +453,11 @@ command     (ed state ps)     -> (values state' ps' actions)
 ## 运行
 
 ```sh
-racket edit-tui/edit.rkt [工作目录]
+racket edit-tui/edit.rkt [文件或文件夹]
 ```
 
-工作目录可省略，默认当前目录；相对路径会先转换为绝对路径，并作为文件树 / workspace 的根。
+参数可省略，默认当前目录。参数是文件夹时直接作为文件树 / workspace 的根；
+参数是文件时使用该文件所在的文件夹作为根。相对路径会先转换为绝对路径。
 
 键：
 
@@ -502,7 +503,7 @@ C-v n          resources 面板：为当前 buffer 创建 view
 C-v d          resources 面板：删除选中的 view
 C-f d          resources 面板：关闭当前行所属文件
                文件树：删除文件 / 目录
-C-x n / C-x p  下一个 / 上一个 editor tab
+C-x ] / C-x [  下一个 / 上一个 editor tab（C-x p 也可上一个）
 C-x k          关闭当前 buffer（dirty -> 确认）
 C-x f          查找当前 buffer
 C-x c f        选中文本作为源，完整匹配全局替换

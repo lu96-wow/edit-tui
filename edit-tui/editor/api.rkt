@@ -123,6 +123,7 @@
  editor-view-anchor-point
  editor-view-width
  editor-view-height
+ editor-view-line-numbers?
  editor-view-cursor-screen-position
  editor-view-face-at
 
@@ -137,6 +138,7 @@
 
  ;; 通用 viewport 写
  editor-set-view-anchor-point!
+ editor-toggle-line-numbers!
 
  ;; UI view 写回（status / docs / completion 等普通 view）
  editor-set-view-content!
@@ -238,6 +240,8 @@
   (engine-view-width (editor-engine ed) vid))
 (define (editor-view-height ed vid)
   (engine-view-height (editor-engine ed) vid))
+(define (editor-view-line-numbers? ed vid)
+  (engine-view-line-numbers? (editor-engine ed) vid))
 (define (editor-view-cursor-screen-position ed vid)
   (engine-view-cursor-screen-position (editor-engine ed) vid))
 (define (editor-view-face-at ed vid line col)
@@ -254,6 +258,17 @@
 
 (define (editor-set-view-anchor-point! ed vid p)
   (engine-set-view-anchor-point! (editor-engine ed) vid p))
+
+;; 行号是 buffer 级显示开关：同步该 doc 的所有 view（含克隆 view）。
+(define (editor-toggle-line-numbers! ed vid)
+  (define engine (editor-engine ed))
+  (define doc-id (engine-view-doc-id engine vid))
+  (define vids (or (and doc-id (engine-view-ids-for-doc engine doc-id))
+                   (list vid)))
+  (define on? (not (and (engine-view-line-numbers? engine vid) #t)))
+  (for ([v (in-list vids)])
+    (engine-set-view-line-numbers! engine v on?))
+  (and on? #t))
 (define (editor-set-view-face-track! ed vid face-track
                                      #:key [key #f]
                                      #:base-version [base-version #f])

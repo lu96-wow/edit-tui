@@ -237,6 +237,7 @@
   (define-values (src kind) (view-entry e source-vid))
   (unless src (error 'engine-create-view-from-view! "source view 不存在：~a" source-vid))
   (define v (buffer-add-view! (view-buffer src) 1 1
+                              #:line-numbers? (view-line-numbers? src)
                               #:selections (view-selections src)))
   (set-view! e new-vid v kind)
   v)

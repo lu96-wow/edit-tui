@@ -33,6 +33,7 @@ edit 快捷键
   C-a              行首
   C-f              右移
   C-k              删到行尾
+  C-x n            开关当前 buffer 的行号显示
   C-z / C-y        撤销 / 重做
 
 查找 / 替换
@@ -51,7 +52,7 @@ edit 快捷键
     C-b / Esc      退出 resize 模式
   C-b              显 / 隐 sidebar（resize 模式外）
   C-x b            切换 sidebar tab（filetree / resources）
-  C-x n / C-x p    下一个 / 上一个 editor tab
+  C-x ] / C-x [    下一个 / 上一个 editor tab（C-x p 也可上一个）
 
 文件 / 会话
   C-s              保存 / save-as / 确认

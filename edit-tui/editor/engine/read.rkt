@@ -36,6 +36,7 @@
          engine-view-anchor-point
          engine-view-width
          engine-view-height
+         engine-view-line-numbers?
          engine-view-cursor-screen-position
          engine-view-face-at)
 
@@ -60,3 +61,7 @@
 (define (engine-view-height e vid)
   (define v (engine-view-object e vid))
   (and v (view-height v)))
+
+(define (engine-view-line-numbers? e vid)
+  (define v (engine-view-object e vid))
+  (and v (view-line-numbers? v) #t))

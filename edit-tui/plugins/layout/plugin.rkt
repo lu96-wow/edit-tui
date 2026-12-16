@@ -65,7 +65,8 @@
    [(key 'x 'ctrl) (key 'down)  (focus-command 'down)]
    [(key 'd 'ctrl)              close-command]
    [(key 'x 'ctrl) (key 'b)     cycle-sidebar-command]
-   [(key 'x 'ctrl) (key 'n)     next-tab-command]
+   [(key 'x 'ctrl) (key (string->symbol "]")) next-tab-command]
+   [(key 'x 'ctrl) (key (string->symbol "[")) prev-tab-command]
    [(key 'x 'ctrl) (key 'p)     prev-tab-command]
    [(key 'b 'ctrl)              toggle-sidebar-command]))
 

@@ -177,10 +177,11 @@ raco pkg install racket-tui html-parsing
 然后在仓库根目录运行：
 
 ```sh
-racket edit-tui/edit.rkt [工作目录]
+racket edit-tui/edit.rkt [文件或文件夹]
 ```
 
-工作目录可省略，默认当前目录；相对路径会先转换为绝对路径，并作为文件树 / workspace 的根。
+参数可省略，默认当前目录。参数是文件夹时直接作为文件树 / workspace 的根；
+参数是文件时使用该文件所在的文件夹作为根。相对路径会先转换为绝对路径。
 
 这种方式不需要安装脚本，适合开发和调试。
 
@@ -190,6 +191,7 @@ racket edit-tui/edit.rkt [工作目录]
 
 ```text
 C-x h          打开帮助
+C-x n          开关当前 buffer 的行号显示
 C-x f          在当前 buffer 中查找
 C-s            保存 / 另存为
 C-q q          退出并删除已保存会话
