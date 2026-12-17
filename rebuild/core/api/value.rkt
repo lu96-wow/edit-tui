@@ -4,7 +4,8 @@
 ;;;
 ;;; 只导出不可变值和纯变换：不碰 buffer / view / document，不做 IO。
 
-(require "../text/base/point.rkt"
+(require "../text/base/width.rkt"
+         "../text/base/point.rkt"
          "../text/base/range.rkt"
          "../text/base/selection.rkt"
          "../text/base/change.rkt"
@@ -27,6 +28,9 @@
  selections-go selections-extend selections-normalize selections-dedupe selections-clamp
  ;; change
  change change? change-kind change-before change-after change-empty?
+ ;; display width
+ string-display-width
+ char-display-width
  ;; rect
  rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom
  rect-inset rect-inset-sides rect-contains?)
