@@ -62,7 +62,7 @@
     [(flash) (values (flash-world w (format "~a" payload)) '())]
     [(quit) (request-quit! caps w (q-save-session? w))]
     [(open-file) (open-file! caps w payload)]
-    [(close-buffer) (close-resource! caps w payload)]
+    [(close-buffer) (request-close-resource! caps w payload)]
     [(create-view) (world-create-view-for-resource! w payload)]
     [(delete-view) (world-delete-view! w payload)]
     [else (run-plugin-action caps w kind payload)]))

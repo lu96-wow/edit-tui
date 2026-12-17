@@ -27,66 +27,48 @@
 ;; body      : string / #f   HTML 文档页抽出的正文（markdown）；bluebox 缺失时含签名
 (struct doc (name signature body) #:transparent)
 
-;;; ================= 缓存 =================
-
-(define xref (delay (load-collections-xref)))
-(define bluebox-cache (make-blueboxes-cache #t))
-(define doc-cache (make-hash))          ; tag -> doc
-
-;; linked 包（`raco pkg install --link`）的 blueboxes.rktd 渲染在包目录里，
-;; 不在 `(get-doc-search-dirs)`（安装级 + 用户级 doc）里，默认缓存因而查不到；
-;; 但 xref 仍能由 tag 给出 HTML 路径。按目录惰性另建缓存，补上这批包。
-(define bluebox-dir-caches (make-hash)) ; dir -> blueboxes-cache
-
 ;;; ================= 查（按模块列表） =================
-
-;; xref / bluebox 缓存的内部状态不是线程安全的：worker 池可能并发调用 docs-for。
-;; 一把信号量串行化（宁可慢一点，不要并发卡死 / 脏缓存）。
-(define docs-lock (make-semaphore 1))
+;;;
+;;; 不在模块级持有可变缓存：一次 docs-for 内用局部缓存，shell / worker 需要长期缓存时
+;;; 显式持有并按 (id, modules) 存结果；纯函数语义不依赖隐藏状态。
 
 ;; 在候选模块里找一个导出该名字的模块，返回它的定义 tag（#f = 找不到）。
-(define (tag-for id mods)
+(define (tag-for id mods xref)
   (for/or ([m (in-list mods)])
     (with-handlers ([exn:fail? (λ (_) #f)])
-      (xref-binding->definition-tag (force xref) (list m id) #f))))
+      (xref-binding->definition-tag xref (list m id) #f))))
 
 ;; id : string。mods : (listof module-path)。返回 doc 或 #f。
 (define (docs-for id #:modules [mods '()])
-  (call-with-semaphore
-   docs-lock
-   (λ ()
-     (define id* (string->symbol id))
-     (define tag (tag-for id* mods))
-     (and tag (tag->doc id tag)))))
-
-(define (tag->doc id tag)
-  (hash-ref! doc-cache tag
-             (λ ()
-               (define sig (tag->bluebox tag))
-               (doc id sig (tag->html-body tag (not sig))))))
+  (define xref (load-collections-xref))
+  (define id* (string->symbol id))
+  (define tag (tag-for id* mods xref))
+  (and tag
+       (let* ([sig (tag->bluebox tag xref)]
+              [body (tag->html-body tag (not sig))])
+         (doc id sig body))))
 
 (define (fetch-strs tag cache)
   (with-handlers ([exn:fail? (λ (_) #f)])
     (fetch-blueboxes-strs tag #:blueboxes-cache cache)))
 
 ;; tag 的 HTML 所在目录（同目录通常就有 blueboxes.rktd）。
-(define (tag-dir tag)
+(define (tag-dir tag xref)
   (define path
     (with-handlers ([exn:fail? (λ (_) #f)])
-      (define-values (p _a) (xref-tag->path+anchor (force xref) tag))
+      (define-values (p _a) (xref-tag->path+anchor xref tag))
       p))
   (and (path? path)
        (let-values ([(d _f _m) (split-path path)]) d)))
 
 ;; bluebox 全部字符串（DrRacket 也是整个列表都显示）；取不到 → #f。
-(define (tag->bluebox tag)
+(define (tag->bluebox tag xref)
   (define bbs
-    (or (fetch-strs tag bluebox-cache)
-        (let* ([dir (tag-dir tag)]
+    (or (fetch-strs tag (make-blueboxes-cache #t))
+        (let* ([dir (tag-dir tag xref)]
                [cache (and dir
                            (file-exists? (build-path dir "blueboxes.rktd"))
-                           (hash-ref! bluebox-dir-caches dir
-                                      (λ () (make-blueboxes-cache #t #:blueboxes-dirs (list dir)))))])
+                           (make-blueboxes-cache #t #:blueboxes-dirs (list dir)))])
           (and cache (fetch-strs tag cache)))))
   (and (pair? bbs) (string-join bbs "\n")))
 

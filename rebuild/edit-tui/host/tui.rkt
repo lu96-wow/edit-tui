@@ -3,6 +3,7 @@
 ;;; rebuild/edit-tui/host/tui.rkt —— 最小终端 shell（事件循环 + 渲染/effects 解释）
 
 (require racket/async-channel
+         (except-in racket/list range)
          racket/port
          (prefix-in tui: tui)
          "../api/value.rkt"
@@ -11,12 +12,13 @@
          "../model/session.rkt"
          "../model/program.rkt"
          "../ops/step.rkt"
+         "../ops/runtime.rkt"
          "../render/bridge.rkt"
          (prefix-in br: "../../core/api/render.rkt")
          "event.rkt"
          "effects.rkt")
 
-(provide run-tui core-screen->tui-bytes)
+(provide run-tui core-screen->tui-bytes pieces->tui-bytes)
 
 
 (define (screen-row-string scr row)
@@ -46,9 +48,34 @@
       [else (list tui:format-cursor-hide)]))
   (apply bytes-append (append (list tui:format-screen-clear) body tail)))
 
-(define (draw! program caps world)
-  (tui:put-bytes (core-screen->tui-bytes (world->core-screen world)))
-  (tui:flush!))
+;; 增量：把 core patch pieces 写成终端 bytes（当前 TUI face 仍为纯文本，先忽略 attr）。
+(define (cursor-tail-bytes scr)
+  (define cur (br:screen-primary-cursor scr))
+  (cond
+    [cur
+     (bytes-append (tui:format-cursor-move (add1 (br:cursor-row cur))
+                                            (add1 (br:cursor-column cur)))
+                   tui:format-cursor-show)]
+    [else tui:format-cursor-hide]))
+
+(define (piece->bytes p)
+  (bytes-append (tui:format-cursor-move (add1 (br:piece-row p))
+                                        (add1 (br:piece-column p)))
+                (tui:format-content (br:piece-text p))))
+
+(define (piece-before? a b)
+  (define ra (br:piece-row a)) (define rb (br:piece-row b))
+  (cond [(< ra rb) #t]
+        [(> ra rb) #f]
+        [else (< (br:piece-column a) (br:piece-column b))]))
+
+(define (pieces->tui-bytes render selection screen)
+  (define all (sort (append render selection) piece-before?))
+  (if (null? all)
+      (cursor-tail-bytes screen)
+      (apply bytes-append
+             (append (for/list ([p (in-list all)]) (piece->bytes p))
+                     (list (cursor-tail-bytes screen))))))
 
 (define (run-tui program world
                  #:initial-events [initial-events '()])
@@ -57,7 +84,24 @@
   (define event-chan (make-async-channel))
   (define timers (make-hash)) ; id -> thread
   (define state-box (box world))
+  (define render-box (box empty-render-state))
   (define quit? (box #f))
+
+  (define (draw!)
+    (define w (unbox state-box))
+    (define-values (w* overlays) (run-plugin-overlays caps w))
+    (when (not (eq? w* w))
+      (set-box! state-box w*))
+    (define-values (rs* render selection screen cold?)
+      (world->render-frame (unbox state-box) (unbox render-box) overlays))
+    (set-box! render-box rs*)
+    (define out
+      (if cold?
+          (core-screen->tui-bytes screen)
+          (pieces->tui-bytes render selection screen)))
+    (unless (and (not cold?) (null? render) (null? selection))
+      (tui:put-bytes out)
+      (tui:flush!)))
 
   (define (schedule-timer! id delay-ms)
     (define t
@@ -94,7 +138,7 @@
   (define (on-async-source ev)
     (when (and ev (list? ev) (eq? (car ev) 'timer))
       (process-event ev)
-      (draw! program caps (unbox state-box))))
+      (draw!)))
 
   (tui:with-tui
    (lambda ()
@@ -109,7 +153,7 @@
       void
       (lambda ()
         (for ([ev initial-events]) (process-event ev))
-        (draw! program caps (unbox state-box))
+        (draw!)
         (let loop ()
           (cond
             [(or (unbox quit?) (q-quit? (unbox state-box)))
@@ -118,7 +162,7 @@
              (define-values (type data mods) (tui:read-event/raw))
              (define ev (tui-event->app type data mods))
              (when ev (process-event ev))
-             (draw! program caps (unbox state-box))
+             (draw!)
              (loop)])))
       (lambda ()
         (for ([t (in-hash-values timers)])

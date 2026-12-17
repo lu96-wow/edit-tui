@@ -331,7 +331,7 @@
       (require-context? text line col)))
 
 (define (module-path-pool)
-  (force module-paths))
+  (module-paths))
 
 ;;; ---------- require 字符串里的本地模块路径 ----------
 

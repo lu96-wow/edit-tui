@@ -49,8 +49,7 @@
                       (not (member (path->string coll) deny-dirs))))
      (dir-modules (build-path pkgsdir pkg coll) (path->string coll)))))
 
-;; 排序去重的模块路径表（惰性；首次 require 补全时构建）。
-(define module-paths
-  (delay
-    (sort (remove-duplicates (append (collects-modules) (pkg-modules)) equal?)
-          string<?)))
+;; 排序去重的模块路径表。由调用方 / shell 缓存结果，避免模块级隐式状态。
+(define (module-paths)
+  (sort (remove-duplicates (append (collects-modules) (pkg-modules)) equal?)
+        string<?))

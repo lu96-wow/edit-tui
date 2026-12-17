@@ -20,22 +20,19 @@
          racket/string
          "source.rkt")
 
-;;; ================= 模块导出缓存 =================
-
-(define exports-cache (make-hash))       ; module-path -> (listof string)
+;;; ================= 模块导出 =================
 
 ;; 一个模块的导出名（值 + 语法，所有 phase），字符串形式。
 ;; 先 module-declared? 声明（路径形式的模块 / 未加载的需先声明，否则 module->exports 报
 ;; "unknown module"）；失败一律当空。
+;; 不做模块级缓存：需要缓存的调用方（shell worker / workspace）显式持有缓存值。
 (define (module-exports m)
-  (hash-ref! exports-cache m
-    (lambda ()
-      (with-handlers ([exn:fail? (lambda (_) '())])
-        (module-declared? m #t)
-        (define-values (vars stx) (module->exports m))
-        (for*/list ([p (in-list (append (or vars '()) (or stx '())))]
-                    [id (in-list (map car (cdr p)))])
-          (symbol->string id))))))
+  (with-handlers ([exn:fail? (lambda (_) '())])
+    (module-declared? m #t)
+    (define-values (vars stx) (module->exports m))
+    (for*/list ([p (in-list (append (or vars '()) (or stx '())))]
+                [id (in-list (map car (cdr p)))])
+      (symbol->string id))))
 
 ;;; ================= 去重 =================
 

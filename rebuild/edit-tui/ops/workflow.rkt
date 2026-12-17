@@ -31,9 +31,11 @@
          open-file!
          focus-resource!
          close-resource!
+         request-close-resource!
          close-buffer-command!
          save-command!
          request-quit!
+         continue-quit!
          handle-io-result!
          handle-input-submit!
          record-io-error!)
@@ -126,16 +128,29 @@
              #:when (resource-dirty? r (q-doc-version w (resource-doc-id r))))
     r))
 
+(define (live-dirty-ids w ids)
+  (for/list ([rid (in-list ids)]
+             #:when
+             (let ([r (resources-find-id (world-resources w) rid)])
+               (and r
+                    (resource-dirty? r (q-doc-version w (resource-doc-id r))))))
+    rid))
+
 (define (resource-label r) (or (resource-path r) (resource-name r)))
 
-(define (request-save-effect! w r path)
+;; continuation 是纯 S-expr：
+;;   #f
+;;   (quit-continue rest-ids mode)   ; mode = ask | all
+;;   (close-after-save rid)
+(define (request-save-effect! w r path [continuation #f])
   (define path* (resource-normalize-path path))
   (define text (or (q-doc-text w (resource-doc-id r)) ""))
   (define-values (req sess*) (session-alloc-req-id (world-session w)))
   (define w1 (world-with-session
               w (session-with-pending-ops sess*
                                           (hash-set (session-pending-ops sess*)
-                                                    req (list 'save (resource-id r) path* text)))))
+                                                    req (list 'save (resource-id r)
+                                                              path* text continuation)))))
   (values w1 (list (effect 'fs/write req path* text))))
 
 (define (save-command! caps w)
@@ -151,18 +166,49 @@
      (values (input-open w 'save-path "Save as: " (list 'save (resource-id r)))
              '())]))
 
+(define (quit-now w)
+  (values (world-with-session w (session-with-quit (world-session w) #t)) '()))
+
+;; ids 是待处理的 dirty resource 顺序表；mode='all 时不再逐个确认。
+(define (continue-quit! caps w ids mode)
+  (define live (live-dirty-ids w ids))
+  (cond
+    [(null? live) (quit-now w)]
+    [(eq? mode 'all)
+     (define rid (car live))
+     (define rest (cdr live))
+     (define r (resources-find-id (world-resources w) rid))
+     (cond
+       [(not r) (continue-quit! caps w rest mode)]
+       [(resource-path r)
+        (request-save-effect! w r (resource-path r)
+                              (list 'quit-continue rest mode))]
+       [else
+        (values (input-open w 'save-path "Save as: "
+                            (list 'save rid (list 'quit-continue rest mode)))
+                '())])]
+    [else
+     (define rid (car live))
+     (define r (resources-find-id (world-resources w) rid))
+     (values (input-open w 'quit-confirm
+                         (format "Save ~a? (y/n/all/nall) " (resource-label r))
+                         (list 'quit live mode))
+             '())]))
+
 (define (request-quit! caps w save-session?)
   (define w1 (world-with-session w (session-with-save-session (world-session w) save-session?)))
-  (define dirty (dirty-resources w1))
+  (continue-quit! caps w1 (map resource-id (dirty-resources w1)) 'ask))
+
+(define (request-close-resource! caps w rid)
+  (define r (resources-find-id (world-resources w) rid))
   (cond
-    [(null? dirty)
-     (values (world-with-session w1 (session-with-quit (world-session w1) #t)) '())]
-    [else
-     (define r (car dirty))
-     (values (input-open w1 'quit-confirm
-                         (format "Save ~a? (y/n/all/nall) " (resource-label r))
-                         (list 'quit (map resource-id dirty)))
-             '())]))
+    [(not r) (values w '())]
+    [(resource-dirty? r (q-doc-version w (resource-doc-id r)))
+     (values (input-open w 'close-confirm
+                         (format "Save changes to ~a before close? (y/n) " (resource-label r))
+                         (list 'close rid))
+             '())]
+    [else (close-resource! caps w rid)]))
 
 (define (remove-pending-op w req)
   (define sess (world-session w))
@@ -201,11 +247,12 @@
                    '())])]
        [(save)
         (define rid (cadr op)) (define path (caddr op)) (define text (cadddr op))
+        (define cont (if (>= (length op) 5) (list-ref op 4) #f))
         (cond
           [ok?
            (define r (resources-find-id (world-resources w1) rid))
            (cond
-             [(not r) (values w1 '())]
+             [(not r) (resume-after-save! caps w1 cont)]
              [else
               (define name (let ([n (file-name-from-path path)])
                              (if n (path->string n) path)))
@@ -213,13 +260,23 @@
               (define rs* (resources-set-path (world-resources w1) rid path name mode))
               (define rs** (resources-set-saved-version rs* rid
                                                         (q-doc-version w1 (resource-doc-id r))))
-              (define w2 (world-with-resources w1 rs**))
-              (values (flash w2 (format "saved: ~a" path)) '())])]
+              (define w2 (flash (world-with-resources w1 rs**)
+                                (format "saved: ~a" path)))
+              (resume-after-save! caps w2 cont)])]
           [else
            (values (record-io-error! w1 (list 'save path)
                                      (format "save failed: ~a: ~a" path data))
                    '())])]
        [else (values w1 '())])]))
+
+(define (resume-after-save! caps w cont)
+  (cond
+    [(not cont) (values w '())]
+    [(and (pair? cont) (eq? (car cont) 'quit-continue))
+     (continue-quit! caps w (cadr cont) (caddr cont))]
+    [(and (pair? cont) (eq? (car cont) 'close-after-save))
+     (close-resource! caps w (cadr cont))]
+    [else (values w '())]))
 
 (define (ident-char? c)
   (or (char-alphabetic? c) (char-numeric? c) (char=? c #\_) (char=? c #\-)))
@@ -267,63 +324,80 @@
           (surface-replace-text! caps (input-close w) vid new-text))
         (values (flash w1 (format "replaced ~a" count)) fx)])]
     [(save-path)
-     (define rid (if (eq? (car context) 'save) (cadr context) context))
+     (define rid (if (and (pair? context) (eq? (car context) 'save))
+                     (cadr context)
+                     context))
+     (define cont (if (and (pair? context) (>= (length context) 3))
+                      (caddr context)
+                      #f))
      (define r (resources-find-id (world-resources w) rid))
      (cond
        [(or (not r) (string=? (string-trim text) ""))
         (values (flash w "path required") '())]
        [else
         (define base (input-close w))
-        (request-save-effect! base r text)])]
+        (request-save-effect! base r text cont)])]
     [(save-confirm)
      (define v (string-downcase (string-trim text)))
+     (define rid (cadr context))
+     (define cont (if (>= (length context) 3) (caddr context) #f))
      (cond
        [(not (member v '("y" "n"))) (values (flash w "answer: y / n") '())]
        [(string=? v "n") (values (input-close w) '())]
        [else
-        (define rid (cadr context))
         (define r (resources-find-id (world-resources w) rid))
         (cond
           [(not r) (values (input-close w) '())]
           [(not (resource-path r))
-           (values (input-open w 'save-path "Save as: " (list 'save rid)) '())]
+           (values (input-open w 'save-path "Save as: " (list 'save rid cont)) '())]
           [else
            (define base (input-close w))
-           (request-save-effect! base r (resource-path r))])])]
-    [(quit-confirm)
+           (request-save-effect! base r (resource-path r) cont)])])]
+    [(close-confirm)
      (define v (string-downcase (string-trim text)))
-     (define ids (cadr context))
+     (define rid (cadr context))
+     (define base (input-close w))
      (cond
-       [(not (member v '("y" "n" "all" "nall")))
-        (values (flash w "answer: y / n / all / nall") '())]
-       [(string=? v "nall")
-        (values (world-with-session (input-close w)
-                                    (session-with-quit (world-session (input-close w)) #t))
-                '())]
-       [(string=? v "n")
-        ;; 跳过当前 dirty resource，没有其它 dirty 就退出
-        (define rest (cdr ids))
-        (define base (input-close w))
-        (define dirty (dirty-resources base))
-        (if (null? rest)
-            (values (world-with-session base (session-with-quit (world-session base) #t)) '())
-            (let ([r (resources-find-id (world-resources base) (car rest))])
-              (if r
-                  (values (input-open base 'quit-confirm
-                                      (format "Save ~a? (y/n/all/nall) " (resource-label r))
-                                      (list 'quit rest))
-                          '())
-                  (values (world-with-session base (session-with-quit (world-session base) #t)) '()))))]
+       [(not (member v '("y" "n"))) (values (flash w "answer: y / n") '())]
+       [(string=? v "n") (close-resource! caps base rid)]
        [else
-        (define base (input-close w))
-        (define rid (car ids))
         (define r (resources-find-id (world-resources base) rid))
         (cond
-          [(not r)
-           (values (world-with-session base (session-with-quit (world-session base) #t)) '())]
+          [(not r) (values base '())]
           [(resource-path r)
-           (define-values (w* fx) (request-save-effect! base r (resource-path r)))
-           ;; 保存完成后暂不自动 quit；这里保留 effect 即可（后续可加 pending op quit）
-           (values w* fx)]
-          [else (values (input-open base 'save-path "Save as: " (list 'save rid)) '())])])]
+           (request-save-effect! base r (resource-path r)
+                                 (list 'close-after-save rid))]
+          [else
+           (values (input-open base 'save-path "Save as: "
+                               (list 'save rid (list 'close-after-save rid)))
+                   '())])])]
+    [(quit-confirm)
+     (define v (string-downcase (string-trim text)))
+     (define ids (and (pair? context) (cadr context)))
+     (define mode (if (and (pair? context) (>= (length context) 3))
+                      (caddr context)
+                      'ask))
+     (define base (input-close w))
+     (cond
+       [(null? ids) (quit-now base)]
+       [(not (member v '("y" "n" "all" "nall")))
+        (values (flash w "answer: y / n / all / nall") '())]
+       [(string=? v "nall") (quit-now base)]
+       [(string=? v "all") (continue-quit! caps base ids 'all)]
+       [(string=? v "n")
+        ;; 跳过当前 dirty resource，继续处理剩余的。
+        (continue-quit! caps base (cdr ids) mode)]
+       [else
+        (define rid (car ids))
+        (define rest (cdr ids))
+        (define r (resources-find-id (world-resources base) rid))
+        (cond
+          [(not r) (continue-quit! caps base rest mode)]
+          [(resource-path r)
+           (request-save-effect! base r (resource-path r)
+                                 (list 'quit-continue rest mode))]
+          [else
+           (values (input-open base 'save-path "Save as: "
+                               (list 'save rid (list 'quit-continue rest mode)))
+                   '())])])]
     [else (values (flash w (format "input submit: ~a" kind)) '())]))

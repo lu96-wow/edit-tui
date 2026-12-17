@@ -35,7 +35,7 @@
   (define p (getenv "PREFIX"))
   (and p (find-executable-path (build-path p "bin" "man"))))
 
-(define man-exe
+(define (man-exe)
   (or (resolve-man)
       (find-executable-path "man")
       (termux-man)
@@ -43,10 +43,7 @@
       (find-executable-path "/bin/man")
       (find-executable-path "/usr/local/bin/man")))
 
-(define man-cache (make-hash))
-(define man-lock (make-semaphore 1))
-
-(define (man-available?) (and man-exe #t))
+(define (man-available?) (and (man-exe) #t))
 
 (define (strip-backspaces s)
   (let loop ([cs (string->list s)] [acc '()])
@@ -75,13 +72,13 @@
     (and (string? v) (not (string=? v "")) v)))
 
 (define (run-command args)
-  (and man-exe
+  (and (man-exe)
        (with-handlers ([exn:fail? (λ (_e) #f)])
          (define locale (man-locale))
          (define args*
            (if locale (append (list "-L" locale) args) args))
          (define-values (proc out in err)
-           (apply subprocess #f #f #f man-exe args*))
+           (apply subprocess #f #f #f (man-exe) args*))
          (close-output-port in)
          (define text (port->string out))
          (define _err (port->string err))
@@ -127,26 +124,15 @@
    section))
 
 ;; → man-page | #f
+;; 不做模块级缓存：需要缓存的 shell / worker 显式持有结果（键含 name/section/locale）。
 (define (man-page-result name #:section [section #f])
   (cond
     [(not (string? name)) #f]
     [else
-     (call-with-semaphore
-      man-lock
-      (λ ()
-        (define key (list section name (man-locale)))
-        (cond
-          [(hash-has-key? man-cache key) (hash-ref man-cache key)]
-          [else
-           (define sections (sections-for section))
-           (define found
-             (for/or ([s (in-list sections)])
-               (define text (run-man s name))
-               (and text (clean-page text s))))
-           ;; 只缓存命中。不要把 #f 永久缓存：用户可能刚安装 manpages-zh /
-           ;; manpages-dev，下一次 M-d 应该能立即看到新页面。
-           (when found (hash-set! man-cache key found))
-           found])))]))
+     (define sections (sections-for section))
+     (for/or ([s (in-list sections)])
+       (define text (run-man s name))
+       (and text (clean-page text s)))]))
 
 
 (define (man-page-text name #:section [section #f])

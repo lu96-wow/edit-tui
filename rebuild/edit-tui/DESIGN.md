@@ -784,10 +784,11 @@ capability，返回新的 world/ps/effects。插件状态由 runner 按 owner �
 
 ---
 
-## 11. 当前实现进度（第一阶段）
+## 11. 当前实现进度（Phase 4 完成 + Phase 5/6 首批）
 
-已按本方案在 `rebuild/edit-tui/` 落地纯 world + S-expr codec + step/effects 架构，
-临时测试已按要求删除。
+已按本方案在 `rebuild/edit-tui/` 落地纯 world + S-expr codec + step/effects 架构；
+`rebuild/edit-tui-test/` 已恢复并覆盖 roundtrip / edit+hooks / workflow+io-result /
+增量 render / snapshot / 分层纯性检查。
 
 - 已完成：不可变 doc/view/store/history、纯 edit/surface/hook、纯 key dispatch、
   layout/frame、workflow（open/save/quit/close + pending-ops）、runtime（job/timer/
@@ -799,5 +800,11 @@ capability，返回新的 world/ps/effects。插件状态由 runner 按 owner �
   racket-color / c-color / indent。
 - 已接入：多编辑区 area switch、鼠标拖选/滚轮/seam drag、纯 scene + 最小 TUI shell
   （`rebuild/edit-tui/edit.rkt`）、session 文件读写。
+- Phase 5 收口：quit/save/close 的纯 pending-op continuation 串联完成（保存成功后
+  自动继续 quit/close）；canned io-result 端到端测试已建立。
+- Phase 6 首批：TUI 渲染改为壳持有 `render-state` + core `render-display-patch`
+  增量 pieces（冷启动全量，其余只写差量），插件 overlay 作为额外 panel 叠加；
+  清理了语言层的模块级可变缓存 / delay。
 - 下一阶段：完整语言服务（跨 buffer 补全/docs/man）、真实 AST workspace 分析、
-  完整 docs/completion/bilingual 行为、增量 TUI 渲染 / 浮层、旧行为 parity 迁移。
+  完整 docs/completion/bilingual 行为、真实异步 job worker 池、TUI face/theme、
+  旧行为全量 parity 迁移与入口切换。

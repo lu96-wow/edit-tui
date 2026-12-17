@@ -27,12 +27,10 @@
 
 ;;; ================= tag → 本地文档 URL =================
 
-(define xref (delay (load-collections-xref)))
-
 ;; 例："file:///.../doc/index/index.html#(def._((lib._tui/main..rkt)._with-tui))"；无则 #f。
 (define (docs-uri-for-tag tag)
   (with-handlers ([exn:fail? (λ (_) #f)])
-    (define-values (path anchor) (xref-tag->path+anchor (force xref) tag))
+    (define-values (path anchor) (xref-tag->path+anchor (load-collections-xref) tag))
     (and (path? path)
          (url->string (struct-copy url (path->url path) [fragment anchor])))))
 
@@ -304,7 +302,5 @@
                [else #f])]
         [else #f]))
 
-(define weak-cache (make-weak-hash))
 (define (extract-documentation-for-selected-element docs-uri #:include-signature? include-signature?)
-  (hash-ref! weak-cache (cons docs-uri include-signature?)
-             (thunk (extract-documentation docs-uri include-signature?))))
+  (extract-documentation docs-uri include-signature?))
