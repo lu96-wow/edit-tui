@@ -70,6 +70,29 @@
                                     (list 'io-result req #f (exn-message ex)))])
          (display-to-file text path #:exists 'truncate)
          (list 'io-result req #t #t))]
+      [(list 'effect 'fs/mkdir req path)
+       (with-handlers ([exn:fail? (lambda (ex)
+                                    (list 'io-result req #f (exn-message ex)))])
+         (make-directory* (if (path? path) path (string->path path)))
+         (list 'io-result req #t #t))]
+      [(list 'effect 'fs/rename req from to)
+       (with-handlers ([exn:fail? (lambda (ex)
+                                    (list 'io-result req #f (exn-message ex)))])
+         (rename-file-or-directory
+          (if (path? from) from (string->path from))
+          (if (path? to) to (string->path to))
+          #f)
+         (list 'io-result req #t #t))]
+      [(list 'effect 'fs/delete req path kind)
+       (with-handlers ([exn:fail? (lambda (ex)
+                                    (list 'io-result req #f (exn-message ex)))])
+         (define p (if (path? path) path (string->path path)))
+         (cond
+           [(directory-exists? p) (delete-directory/files p)]
+           [(file-exists? p) (delete-file p)]
+           [(link-exists? p) (delete-file p)]
+           [else (void)])
+         (list 'io-result req #t #t))]
       [_ #f]))
   (when result
     (async-channel-put (runtime-event-channel rt) result)))
@@ -177,7 +200,7 @@
       [(list 'effect 'job/submit id _kind _payload _tag)
        (when (claim-job-id! rt id)
          (async-channel-put (runtime-job-channel rt) e))]
-      [(list 'effect (or 'fs/read 'fs/write) _args ...)
+      [(list 'effect (or 'fs/read 'fs/write 'fs/mkdir 'fs/rename 'fs/delete) _args ...)
        (async-channel-put (runtime-io-channel rt) e)]
       [(list 'effect 'timer/schedule id delay-ms)
        (schedule-timer! rt id delay-ms)]

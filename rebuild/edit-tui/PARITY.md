@@ -94,8 +94,10 @@
 - [x] 树根 + 展开/折叠；展开后 pending-cursor 定位与列保持；隐藏文件默认隐藏并可切换。
 - [x] `C-f s` 递归查找（上限 200，no match / N+ matches / i/n flash），
   `Esc` 清除查找，`C-left/C-right` 在匹配项切换并展开祖先目录 / 聚焦目标行。
-- [ ] `C-f n` 新建文件、`C-f C-f n` 新建目录（输入栏，默认当前行父目录）。
-- [ ] `C-f r` 重命名（预填旧名）；`C-f d` 删除（输入栏确认）；目录/根行约束。
+- [x] `C-f n` 新建文件、`C-f C-f n` 新建目录（输入栏，默认当前行父目录；
+  非法名字保持输入栏并 flash）。
+- [x] `C-f r` 重命名（预填旧名，更新已打开 resource path/mode）；
+  `C-f d` 删除（y/n 确认，关闭受影响 resource）；根行禁止删除/重命名。
 - [x] 异步 `filetree-scan` 与 `filetree-search` job；tag / job-id 防过期结果；
   scan 完成后 pending-cursor/column 定位。
 - [x] 刷新（C-r / C-f l）清 scan key 并保留 expanded / 当前行光标。

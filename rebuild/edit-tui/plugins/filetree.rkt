@@ -333,9 +333,63 @@
 
 (define (find-command caps world ps vid)
   (define prev (or (ft-find-query ps) ""))
-  (values (input-open world 'filetree-find "Find: " (list 'filetree-find vid)
+  (values (input-open world 'filetree-find "Find file: " (list 'filetree-find vid)
                       #:text prev)
           ps '()))
+
+(define (row-parent-directory ps row)
+  (define p (row-path row))
+  (case (row-kind row)
+    [(root dir) p]
+    [(file)
+     (let-values ([(base _name _dir?) (split-path (string->path p))])
+       (if (path? base) (path->string base) (ft-root ps)))]
+    [else (ft-root ps)]))
+
+(define (create-command caps world ps vid kind)
+  (define row (current-row world ps vid))
+  (cond
+    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [else
+     (define parent (row-parent-directory ps row))
+     (define prompt (if (eq? kind 'file) "New file: " "New directory: "))
+     (define ikind (if (eq? kind 'file)
+                       'filetree-create-file
+                       'filetree-create-dir))
+     (values (input-open world ikind prompt
+                         (list 'filetree-create kind parent))
+             ps '())]))
+
+(define (delete-command caps world ps vid)
+  (define row (current-row world ps vid))
+  (cond
+    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(eq? (row-kind row) 'root)
+     (values (flash-world world "filetree: cannot delete root") ps '())]
+    [else
+     (define path (row-path row))
+     (define kind (row-kind row))
+     (values (input-open world 'filetree-delete-confirm
+                         (format "Delete ~a? (y/n) " path)
+                         (list 'filetree-delete kind path))
+             ps '())]))
+
+(define (rename-command caps world ps vid)
+  (define row (current-row world ps vid))
+  (cond
+    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(eq? (row-kind row) 'root)
+     (values (flash-world world "filetree: cannot rename root") ps '())]
+    [else
+     (define path (row-path row))
+     (define name
+       (let ([n (file-name-from-path (string->path path))])
+         (if n (path->string n) path)))
+     (values (input-open world 'filetree-rename
+                         (format "Rename ~a to: " name)
+                         (list 'filetree-rename path)
+                         #:text name)
+             ps '())]))
 
 (define (clear-find-command caps world ps vid)
   (values (flash-world world "filetree find cleared")
@@ -383,6 +437,34 @@
        (submit-job! caps world 'filetree-search payload* tag))
      (values w1 (ft-set base 10 tag) fx)]))
 
+(define (io-done-action caps world ps payload)
+  (define op-kind (car payload))
+  (define ok? (cadr payload))
+  (define detail (cadddr payload))
+  (cond
+    [(not ok?) (values world ps '())]
+    [else
+     (define target
+       (case op-kind
+         [(create) (cadr detail)]
+         [(rename) (cadr detail)]
+         [else #f]))
+     (define ps*
+       (ft-set-many ps
+                    (cons 6 #f)
+                    (cons 7 #f)
+                    (cons 9 (and (ft-find-query ps) #t))
+                    (cons 10 #f)
+                    (cons 14 target)
+                    (cons 15 #f)))
+     (define msg
+       (case op-kind
+         [(create) (format "created: ~a" target)]
+         [(rename) (format "renamed: ~a -> ~a" (car detail) (cadr detail))]
+         [(delete) (format "deleted: ~a" (cadr detail))]
+         [else "filetree updated"]))
+     (values (flash-world world msg) ps* '())]))
+
 (define (make-filetree-plugin #:view vid #:root [root (current-directory)])
   (define root* (path->string (simplify-path (path->complete-path root))))
   (make-plugin
@@ -426,10 +508,27 @@
      (make-guarded-command
       #:when (lambda (caps world ps) (ft-focused? world ps vid))
       #:run (lambda (caps world ps) (find-command caps world ps vid)))]
+    [(key 'f 'ctrl) (key 'n)
+     (make-guarded-command
+      #:when (lambda (caps world ps) (ft-focused? world ps vid))
+      #:run (lambda (caps world ps) (create-command caps world ps vid 'file)))]
+    [(key 'f 'ctrl) (key 'f 'ctrl) (key 'n)
+     (make-guarded-command
+      #:when (lambda (caps world ps) (ft-focused? world ps vid))
+      #:run (lambda (caps world ps) (create-command caps world ps vid 'dir)))]
+    [(key 'f 'ctrl) (key 'd)
+     (make-guarded-command
+      #:when (lambda (caps world ps) (ft-focused? world ps vid))
+      #:run (lambda (caps world ps) (delete-command caps world ps vid)))]
+    [(key 'f 'ctrl) (key 'r)
+     (make-guarded-command
+      #:when (lambda (caps world ps) (ft-focused? world ps vid))
+      #:run (lambda (caps world ps) (rename-command caps world ps vid)))]
     [(key 'f 'ctrl) (key 'l)
      (make-guarded-command
       #:when (lambda (caps world ps) (ft-focused? world ps vid))
       #:run (lambda (caps world ps) (refresh-command caps world ps vid)))])
-   #:actions (list (cons 'filetree/find-submit find-submit-action))
+   #:actions (list (cons 'filetree/find-submit find-submit-action)
+                   (cons 'filetree/io-done io-done-action))
    #:sync sync-filetree
    #:handle-job handle-filetree-job))

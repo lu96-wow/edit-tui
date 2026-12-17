@@ -268,6 +268,21 @@
            (values (record-io-error! w1 (list 'save path)
                                      (format "save failed: ~a: ~a" path data))
                    '())])]
+       [(filetree-op)
+        (define op-kind (cadr op))
+        (define detail (cddr op))
+        (define w2
+          (cond
+            [(not ok?)
+             (record-error! w1 'io #f (list 'filetree op-kind)
+                            (format "~a failed: ~a" op-kind data))]
+            [(eq? op-kind 'delete)
+             (close-affected-filetree-resources! caps w1 (cadr detail) (car detail))]
+            [(eq? op-kind 'rename)
+             (rename-filetree-resources w1 (car detail) (cadr detail))]
+            [else w1]))
+        (values w2 (list (action 'filetree/io-done
+                                 (list op-kind ok? data detail))))]
        [else (values w1 '())])]))
 
 (define (resume-after-save! caps w cont)
@@ -339,6 +354,89 @@
               (loop (add1 i) (cons (substring text i (add1 i)) acc) count))]
          [else (loop (add1 i) (cons (substring text i (add1 i)) acc) count)]))]))
 
+(define (valid-new-name? name)
+  (and (string? name)
+       (not (string=? name ""))
+       (not (string=? name "."))
+       (not (string=? name ".."))
+       (not (regexp-match? #rx"[/\\\\]" name))))
+
+(define (filetree-path-within? root path)
+  (define root* (resource-normalize-path root))
+  (define path* (resource-normalize-path path))
+  (or (equal? root* path*)
+      (let* ([rel (find-relative-path (string->path root*)
+                                      (string->path path*))]
+             [rel-str (path->string rel)])
+        (and (not (absolute-path? rel))
+             (not (regexp-match? #rx"^\\.\\.[/\\\\]" rel-str))))))
+
+(define (affected-filetree-resource? path kind r)
+  (define p (resource-path r))
+  (and p
+       (case kind
+         [(file) (equal? (resource-normalize-path p)
+                         (resource-normalize-path path))]
+         [(dir) (filetree-path-within? path p)]
+         [else #f])))
+
+(define (close-affected-filetree-resources! caps w path kind)
+  (define affected
+    (filter (lambda (r) (affected-filetree-resource? path kind r))
+            (resources-list (world-resources w))))
+  (for/fold ([x w]) ([r (in-list affected)])
+    (define-values (x* _fx) (close-resource! caps x (resource-id r)))
+    x*))
+
+(define (rename-filetree-resources w old new)
+  (define new-path (string->path new))
+  (define kind (if (and (directory-exists? new-path)
+                        (not (link-exists? new-path)))
+                   'dir 'file))
+  (define old* (resource-normalize-path old))
+  (define new* (resource-normalize-path new))
+  (define rs
+    (for/fold ([rs (world-resources w)])
+              ([r (in-list (resources-list (world-resources w)))])
+      (define p (resource-path r))
+      (cond
+        [(not p) rs]
+        [else
+         (define p* (resource-normalize-path p))
+         (define affected?
+           (case kind
+             [(file) (equal? p* old*)]
+             [(dir) (filetree-path-within? old* p*)]
+             [else #f]))
+         (cond
+           [(not affected?) rs]
+           [else
+            (define new-p
+              (case kind
+                [(file) new*]
+                [(dir)
+                 (define rel (find-relative-path (string->path old*)
+                                                 (string->path p*)))
+                 (resource-normalize-path (build-path new-path rel))]))
+            (define text (q-doc-text w (resource-doc-id r)))
+            (define mode (doc-mode-for new-p text))
+            (define name
+              (let ([n (file-name-from-path (string->path new-p))])
+                (if n (path->string n) new-p)))
+            (resources-set-path rs (resource-id r) new-p name mode)])])))
+  (world-with-resources w rs))
+
+(define (register-filetree-op! w req op)
+  (define sess (world-session w))
+  (world-with-session
+   w (session-with-pending-ops
+      sess (hash-set (session-pending-ops sess) req op))))
+
+(define (alloc-filetree-request! w op)
+  (define-values (req sess*) (session-alloc-req-id (world-session w)))
+  (define w1 (world-with-session w sess*))
+  (values req (register-filetree-op! w1 req op)))
+
 (define (handle-input-submit! caps w)
   (define seed (q-input-seed w))
   (define kind (and seed (input-state-kind seed)))
@@ -349,6 +447,58 @@
     [(filetree-find)
      (define base (input-close w))
      (values base (list (action 'filetree/find-submit (list text context))))]
+    [(filetree-create-file filetree-create-dir)
+     (define ft-kind (if (eq? kind 'filetree-create-file) 'file 'dir))
+     (define parent (caddr context))
+     (define name (string-trim text))
+     (cond
+       [(not (valid-new-name? name))
+        (values (flash w "filetree: invalid name") '())]
+       [else
+        (define target (resource-normalize-path
+                        (build-path (string->path parent) name)))
+        (define base (input-close w))
+        (define op (list 'filetree-op 'create ft-kind target))
+        (define-values (req w1) (alloc-filetree-request! base op))
+        (define eff (if (eq? ft-kind 'file)
+                        (effect 'fs/write req target "")
+                        (effect 'fs/mkdir req target)))
+        (values w1 (list eff))])]
+    [(filetree-rename)
+     (define old-path (cadr context))
+     (define name (string-trim text))
+     (define old-name
+       (let ([n (file-name-from-path (string->path old-path))])
+         (if n (path->string n) (path->string old-path))))
+     (cond
+       [(not (valid-new-name? name))
+        (values (flash w "filetree: invalid name") '())]
+       [(string=? name old-name)
+        (values (input-close w) '())]
+       [else
+        (define parent
+          (let-values ([(base _name _dir?) (split-path (string->path old-path))])
+            (if (path? base) (path->string base) (q-workspace-root w))))
+        (define new-path (resource-normalize-path
+                          (build-path (string->path parent) name)))
+        (define base (input-close w))
+        (define op (list 'filetree-op 'rename old-path new-path))
+        (define-values (req w1) (alloc-filetree-request! base op))
+        (values w1 (list (effect 'fs/rename req old-path new-path)))])]
+    [(filetree-delete-confirm)
+     (define answer (string-downcase (string-trim text)))
+     (cond
+       [(not (member answer '("y" "n")))
+        (values (flash w "answer: y / n") '())]
+       [(string=? answer "n")
+        (values (input-close w) '())]
+       [else
+        (define kind (cadr context))
+        (define path (caddr context))
+        (define base (input-close w))
+        (define op (list 'filetree-op 'delete kind path))
+        (define-values (req w1) (alloc-filetree-request! base op))
+        (values w1 (list (effect 'fs/delete req path kind)))])]
     [(replace replace-global)
      (define mode (cadr context))
      (define vid (caddr context))

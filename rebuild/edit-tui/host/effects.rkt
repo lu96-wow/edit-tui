@@ -41,6 +41,26 @@
         (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
           (io-write path text)
           (list (io-result req #t #t)))]
+       [(list 'effect 'fs/mkdir req path)
+        (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
+          (make-directory* (if (path? path) path (string->path path)))
+          (list (io-result req #t #t)))]
+       [(list 'effect 'fs/rename req from to)
+        (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
+          (rename-file-or-directory
+           (if (path? from) from (string->path from))
+           (if (path? to) to (string->path to))
+           #f)
+          (list (io-result req #t #t)))]
+       [(list 'effect 'fs/delete req path kind)
+        (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
+          (define p (if (path? path) path (string->path path)))
+          (cond
+            [(directory-exists? p) (delete-directory/files p)]
+            [(file-exists? p) (delete-file p)]
+            [(link-exists? p) (delete-file p)]
+            [else (void)])
+          (list (io-result req #t #t)))]
        [(list 'effect 'job/submit id job-kind payload tag)
         (define j (job id job-kind payload tag))
         (define result

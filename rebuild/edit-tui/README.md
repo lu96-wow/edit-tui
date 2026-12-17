@@ -53,7 +53,7 @@ racket rebuild/edit-tui/edit.rkt [文件或目录]
 - `api/*`：按能力拆分的插件公开面（value/query/edit/doc/layout/session/runtime/
   action/plugin/state）。
 - 插件：pair（完整 lexer/ownership/#include 规则）、indent、layout、resources、
-  filetree（异步 scan / search job、查找会话与祖先展开定位）、bracket-color
+  filetree（异步 scan / search / 创建 / 重命名 / 删除、查找会话与祖先展开定位）、bracket-color
   （纯 face + changes hook）、completion（timer/job/overlay/key-owner/guard）、docs
   （action owner + UI projection）、bilingual（derived doc/view + changes 投影）。
 - `ops/area.rkt`：多编辑区 area-slot / checkout / switch（M-0..M-9）。

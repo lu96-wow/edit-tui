@@ -54,8 +54,11 @@
      (world-with-store w st*)]))
 
 (define (step-event caps w ev)
-  (define sess (session-clear-flash (world-session w)))
-  (define w0 (world-with-session w sess))
+  ;; flash 只在下一次按键事件开始时清除；异步 job/io/timer 结果不应清掉刚产生的提示。
+  (define w0
+    (if (and (pair? ev) (eq? (car ev) 'key))
+        (world-with-session w (session-clear-flash (world-session w)))
+        w))
   (match ev
     [(list 'key tok)
      (dispatch-key caps w0 tok)]
@@ -230,7 +233,7 @@
 
 (define (step caps w ev)
   (define-values (w1 fx1) (step-event caps w ev))
-  (define-values (w2 fx2) (sync-frame caps w1))
-  ;; 事件处理阶段可能有 action effects；sync 已解析自己的 effects，这里解析事件 effects。
-  (define-values (w3 fx1*) (resolve-action-effects caps w2 fx1))
+  ;; 事件产生的 action effects 先解析，让 sync-frame 看到 action 修改后的 world / 插件状态。
+  (define-values (w2 fx1*) (resolve-action-effects caps w1 fx1))
+  (define-values (w3 fx2) (sync-frame caps w2))
   (values w3 (append fx1* fx2)))

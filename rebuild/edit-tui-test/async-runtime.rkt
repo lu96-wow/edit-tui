@@ -70,6 +70,21 @@
 (check-equal? (next-event ch) (list 'io-result 4 #t "hello async"))
 (when (file-exists? tmp) (delete-file tmp))
 
+;; fs/mkdir / fs/rename / fs/delete 也走 io worker。
+(define tmp-dir (build-path (find-system-path (quote temp-dir))
+                            (format "edit-tui-rtdir-~a" (gensym))))
+(define tmp-dir2 (build-path (find-system-path (quote temp-dir))
+                            (format "edit-tui-rtdir2-~a" (gensym))))
+(dispatch-effects! rt (list (list 'effect 'fs/mkdir 5 (path->string tmp-dir))))
+(check-equal? (next-event ch) (list 'io-result 5 #t #t))
+(dispatch-effects! rt (list (list 'effect 'fs/rename 6
+                                  (path->string tmp-dir) (path->string tmp-dir2))))
+(check-equal? (next-event ch) (list 'io-result 6 #t #t))
+(check-true (directory-exists? tmp-dir2))
+(dispatch-effects! rt (list (list 'effect 'fs/delete 7 (path->string tmp-dir2) 'dir)))
+(check-equal? (next-event ch) (list 'io-result 7 #t #t))
+(check-false (directory-exists? tmp-dir2))
+
 (stop-runtime rt)
 (stop-runtime rt) ; 幂等
 
