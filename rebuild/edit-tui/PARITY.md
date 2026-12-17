@@ -26,8 +26,9 @@
   docs（docs-title/dim/body）与 input（input-prompt/input）已对齐 theme；其它插件新增
   face 已纳入 theme。
 - [x] overlay 渲染：作为额外 render panel 叠加已支持；completion 弹窗几何已迁移。
-- [ ] face 异步计算：原实现有 face worker（最新请求合并、整轨 swap、paint signal）；
-  rebuild 目前 face 计算在主线程同步执行，`face-result` 事件已有骨架但无生产者。
+- [x] face 异步计算：face worker（最新请求合并、整轨 swap、paint signal）；
+  rebuild 通过 `face/compute` effect + `face-result` event（版本 CAS、整轨写回、
+  TUI 重绘）实现，headless 同步解释器共享同一协议。
 - [x] completion 弹窗几何：按内容区限制宽度、优先下方/上方、避免越界、行数截断、
   宽字符对齐。
 
@@ -156,9 +157,9 @@
 - [x] C color：syntax + generic bracket depth/配对高亮；focus 改变时更新 match。
 - [x] 通用 bracket-color：只处理 text mode（不覆盖 Racket/C）；
   通用括号深度背景、括号提亮、配对高亮；focus 改变时更新 match role。
-- [ ] color 增量 dirty-line 复用与 async face worker 整轨 swap/CAS（当前同步全量重算）。
-- [ ] face 写回 CAS：base-version 校验；同一 doc 只允许单 writer；旧结果丢弃。
-- [ ] 非目标文档不写 face track，避免清掉面板自己的 face。
+- [x] color 增量 dirty-line 复用与 async face worker 整轨 swap/CAS。
+- [x] face 写回 CAS：base-version 校验；同一 doc 只允许单 writer；旧结果丢弃。
+- [x] 非目标文档不写 face track，避免清掉面板自己的 face。
 
 ### workspace / language
 - [x] source snapshot 权威：打开 buffer > disk；未打开/关闭文件语言层按需读盘。
@@ -190,9 +191,9 @@
 
 - [x] pure `step` + effect/event 协议；job ledger / pending-op / timer-id 纯值。
 - [x] job worker 池、IO worker、timer runtime、幂等 job 派发、单一 event-channel。
-- [ ] face worker（或同等异步 face 协议）与 paint signal / CAS 结果安装。
-- [ ] headless 同步解释器与交互异步 runtime 共享同一协议；mock IO / canned event 测试。
-- [ ] 停止 runtime 不泄漏线程；重复 start/stop 安全；过期结果按 id 丢弃。
+- [x] face worker（或同等异步 face 协议）与 paint signal / CAS 结果安装。
+- [x] headless 同步解释器与交互异步 runtime 共享同一协议；mock IO / canned event 测试。
+- [x] 停止 runtime 不泄漏线程；重复 start/stop 安全；过期结果按 id 丢弃。
 
 ## 6. 测试 parity 对照
 

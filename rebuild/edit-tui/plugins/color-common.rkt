@@ -12,6 +12,7 @@
 (require (except-in racket/list range)
          "../api/value.rkt"
          "../api/query.rkt"
+         "../lang/shared/edit.rkt"
          "../lang/shared/bracket.rkt")
 
 (provide doc-focus-info
@@ -20,7 +21,10 @@
          focus-suppress
          bracket-match-roles
          line->faces
-         faces-track)
+         faces-track
+         faces-dirty-lines
+         faces-track->rows
+         changes->line-edits)
 
 (define (doc-focus-info world did)
   (define vid (q-focus-view-id world))
@@ -126,3 +130,27 @@
                  (and word-lines (vector-ref word-lines line-no))
                  (and bracket-lines (vector-ref bracket-lines line-no))
                  suppress match-roles line-no)))
+
+(define (faces-dirty-lines syntax-lines word-lines bracket-lines
+                          suppress match-roles dirty-lines)
+  (for/list ([ln (in-list dirty-lines)])
+    (cons ln
+          (line->faces (and syntax-lines (vector-ref syntax-lines ln))
+                       (and word-lines (vector-ref word-lines ln))
+                       (and bracket-lines (vector-ref bracket-lines ln))
+                       suppress match-roles ln))))
+
+(define (faces-track->rows track)
+  (for/list ([row (in-list track)])
+    (cond [(vector? row) (vector->list row)]
+          [(list? row) row]
+          [else #f])))
+
+(define (changes->line-edits changes)
+  (for/list ([ch (in-list changes)])
+    (define before (change-before ch))
+    (define after (change-after ch))
+    (line-edit (point-line (range-start before))
+               (point-line (range-end before))
+               (point-line (range-start after))
+               (point-line (range-end after)))))

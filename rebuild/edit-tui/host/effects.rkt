@@ -67,6 +67,13 @@
           (with-handlers ([exn:fail? (lambda (ex) (job-error (exn-message ex)))])
             (run-service registry j)))
         (list (list 'job-result id job-kind result tag))]
+       [(list 'effect 'face/compute req did version service-kind payload)
+        (define result
+          (with-handlers ([exn:fail? (lambda (_) #f)])
+            (run-service registry (job req service-kind payload #f))))
+        (if result
+            (list (list 'face-result did version result))
+            '())]
        [(list 'effect 'timer/schedule _id _delay) '()]
        [(list 'effect 'timer/cancel _id) '()]
        [_ '()])]))

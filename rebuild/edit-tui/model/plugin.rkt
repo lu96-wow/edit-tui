@@ -55,7 +55,7 @@
 (struct plugin-spec
   (id state hooks commands command-scope view-scopes
       sync overlays key-owner action-handlers services
-      handle-job handle-timer)
+      handle-job handle-timer handle-face)
   #:transparent)
 
 (define (command-table-or-groups? x)
@@ -74,7 +74,8 @@
                      #:actions [actions '()]
                      #:services [services '()]
                      #:handle-job [handle-job #f]
-                     #:handle-timer [handle-timer #f])
+                     #:handle-timer [handle-timer #f]
+                     #:handle-face [handle-face #f])
   (unless (symbol? id) (raise-argument-error 'make-plugin "symbol?" id))
   (unless (symbol? command-scope) (raise-argument-error 'make-plugin "symbol?" command-scope))
   (when (and commands (not (command-table-or-groups? commands)))
@@ -84,7 +85,8 @@
     (unless (eq? (hook-owner h) id)
       (error 'make-plugin "hook owner ~a 必须等于 plugin id ~a" (hook-owner h) id)))
   (plugin-spec id state hooks commands command-scope view-scopes
-               sync overlays key-owner actions services handle-job handle-timer))
+               sync overlays key-owner actions services handle-job handle-timer
+               handle-face))
 
 (define (plugin-command-groups p)
   (define c (plugin-spec-commands p))

@@ -98,7 +98,12 @@
     [(list 'io-result req ok? data)
      (handle-io-result! caps w0 req ok? data)]
     [(list 'face-result did version rows)
-     (values (handle-face-result w0 did version rows) '())]
+     (define doc (q-doc w0 did))
+     (define applied? (and doc (equal? version (doc-version doc))))
+     (define w1 (handle-face-result w0 did version rows))
+     (if applied?
+         (run-plugin-face-handlers caps w1 did version rows)
+         (values w1 '()))]
     [(list 'mouse token row col)
      (define l (q-layout w0))
      (define area (q-screen w0))

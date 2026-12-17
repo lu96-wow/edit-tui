@@ -28,6 +28,11 @@
    io-channel
    job-workers
    io-workers
+   face-channel
+   face-workers
+   face-pending
+   face-queued
+   face-lock
    timers
    timer-lock
    dispatched
@@ -104,6 +109,33 @@
       (run-io-effect! rt e))
     (loop)))
 
+;;; ════════════════ face workers ════════════════
+
+(define (face-worker-loop rt)
+  (let loop ()
+    (define did (async-channel-get (runtime-face-channel rt)))
+    (define e
+      (let ()
+        (semaphore-wait (runtime-face-lock rt))
+        (define p (hash-ref (runtime-face-pending rt) did #f))
+        (hash-remove! (runtime-face-pending rt) did)
+        (hash-remove! (runtime-face-queued rt) did)
+        (semaphore-post (runtime-face-lock rt))
+        p))
+    (when e
+      (with-handlers ([exn:fail? (lambda (_) (void))])
+        (match e
+          [(list 'effect 'face/compute req did* version service-kind payload)
+           (define result
+             (with-handlers ([exn:fail? (lambda (_) #f)])
+               (run-service (runtime-services rt)
+                            (job req service-kind payload #f))))
+           (when result
+             (async-channel-put (runtime-event-channel rt)
+                                (list 'face-result did* version result)))]
+          [_ (void)])))
+    (loop)))
+
 ;;; ════════════════ timer runtime ════════════════
 
 (define (schedule-timer! rt id delay-ms)
@@ -154,6 +186,8 @@
     (runtime event-channel services
              (make-async-channel) (make-async-channel)
              '() '()
+             (make-async-channel) '()
+             (make-hash) (make-hash) (make-semaphore 1)
              (make-hash) (make-semaphore 1)
              (make-hash) (make-semaphore 1)
              #f))
@@ -165,6 +199,9 @@
    rt
    (for/list ([_ (in-range (max 1 io-workers))])
      (thread (lambda () (io-worker-loop rt)))))
+  (set-runtime-face-workers!
+   rt
+   (list (thread (lambda () (face-worker-loop rt)))))
   rt)
 
 (define (stop-runtime rt)
@@ -178,6 +215,7 @@
     (define threads
       (append (runtime-job-workers rt)
               (runtime-io-workers rt)
+              (runtime-face-workers rt)
               timer-threads))
     (for ([t (in-list threads)])
       (when t
@@ -202,6 +240,15 @@
          (async-channel-put (runtime-job-channel rt) e))]
       [(list 'effect (or 'fs/read 'fs/write 'fs/mkdir 'fs/rename 'fs/delete) _args ...)
        (async-channel-put (runtime-io-channel rt) e)]
+      [(list 'effect 'face/compute _req did _version _service-kind _payload)
+       (semaphore-wait (runtime-face-lock rt))
+       (hash-set! (runtime-face-pending rt) did e)
+       (define already? (hash-has-key? (runtime-face-queued rt) did))
+       (unless already?
+         (hash-set! (runtime-face-queued rt) did #t))
+       (semaphore-post (runtime-face-lock rt))
+       (unless already?
+         (async-channel-put (runtime-face-channel rt) did))]
       [(list 'effect 'timer/schedule id delay-ms)
        (schedule-timer! rt id delay-ms)]
       [(list 'effect 'timer/cancel id)

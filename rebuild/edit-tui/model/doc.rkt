@@ -166,15 +166,35 @@
 
 ;; 文本编辑后：保留公共前缀行的 face，其余行清默认。
 (define (faces-after-text-change old-faces old-lines new-lines)
-  (define maxn (min (length old-lines) (length new-lines)))
+  (define ol (length old-lines))
+  (define nl (length new-lines))
+  (define maxn (min ol nl))
   (define p
     (let loop ([i 0])
       (cond
         [(>= i maxn) i]
         [(equal? (list-ref old-lines i) (list-ref new-lines i)) (loop (add1 i))]
         [else i])))
-  (append (take old-faces p)
-          (make-list (max 0 (- (length new-lines) p)) #f)))
+  (define maxs (- maxn p))
+  (define s
+    (let loop ([i 0])
+      (cond
+        [(>= i maxs) i]
+        [(equal? (list-ref old-lines (- ol 1 i))
+                 (list-ref new-lines (- nl 1 i)))
+         (loop (add1 i))]
+        [else i])))
+  (define (face-row-at faces i)
+    (if (< i (length faces)) (list-ref faces i) #f))
+  (define prefix
+    (for/list ([i (in-range p)])
+      (face-row-at old-faces i)))
+  (define middle
+    (make-list (max 0 (- nl p s)) #f))
+  (define suffix
+    (for/list ([i (in-range (- ol s) ol)])
+      (face-row-at old-faces i)))
+  (append prefix middle suffix))
 
 ;; 用户文本编辑：提交新的 lines；按 history 记一步。
 (define (doc-edit-content d new-lines)

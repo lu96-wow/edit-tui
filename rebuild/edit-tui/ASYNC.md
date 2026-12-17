@@ -13,6 +13,7 @@
 (effect (job/submit job-id kind payload tag))
 (effect (timer/schedule timer-id delay-ms))
 (effect (timer/cancel timer-id))
+(effect (face/compute req-id doc-id version service-kind payload))
 ```
 
 ### 1.2 event（shell -> world）
@@ -21,6 +22,7 @@
 (io-result req-id ok? data)
 (job-result job-id kind result tag)
 (timer timer-id)
+(face-result doc-id version face-track)
 ```
 
 - id 由 world 内纯计数器分配（req-id / job-id / timer-id）。
@@ -70,7 +72,13 @@
 - timer：
   - `schedule` 启动 sleep 线程，到期移除自身并发送 `(timer id)`；
   - `cancel` / `stop` kill 线程并清理表。
-- `stop-runtime`：幂等，kill 所有 worker / timer 线程。
+- face worker：
+  - 一个串行 worker，按 doc-id 合并 pending 请求，只保留最新一个；
+  - 调用纯 face service（`face/racket-color` / `face/c-color` / `face/bracket-color`）
+    计算完整 face track；
+  - 把 `(face-result did version rows)` 放回 event-channel；`step` 按 doc version
+    做 CAS 整轨写回，再通知插件更新请求状态，随后 TUI 重绘（paint signal）。
+- `stop-runtime`：幂等，kill 所有 worker / face / timer 线程。
 
 ## 4. 交互 shell（`host/tui.rkt`）
 

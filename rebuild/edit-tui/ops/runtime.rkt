@@ -19,6 +19,7 @@
          run-plugin-overlays
          run-plugin-timer-handlers
          run-plugin-job-handlers
+         run-plugin-face-handlers
          active-key-owner
          submit-job!
          schedule-timer!
@@ -108,6 +109,24 @@
        (cond
          [failed?
           (values (record-failure w2 owner 'job-result failed?) fx)]
+         [else
+          (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
+
+(define (run-plugin-face-handlers caps w did version rows)
+  (for/fold ([w w] [fx '()]) ([p (in-list (program-plugins (caps-program caps)))])
+    (define fn (plugin-spec-handle-face p))
+    (cond
+      [(not fn) (values w fx)]
+      [else
+       (define owner (plugin-spec-id p))
+       (define ps (world-plugin-state w owner))
+       (define-values (w2 ps2 fx2 failed?)
+         (with-handlers ([exn:fail? (lambda (e) (values w ps '() e))])
+           (define-values (w* ps* fx*) (fn caps w ps did version rows))
+           (values w* ps* fx* #f)))
+       (cond
+         [failed?
+          (values (record-failure w2 owner 'face-result failed?) fx)]
          [else
           (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
 
