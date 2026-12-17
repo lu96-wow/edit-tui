@@ -85,11 +85,24 @@ racket rebuild/edit-tui/edit.rkt [文件或目录]
 - 模块级隐式缓存已清理：语言层的 man / doc-html / docs / pool / module-index 不再在
   module top 持有可变 cache / delay，需要缓存的调用方自行显式持有。
 
-## 尚未迁移（下一阶段）
+## 当前完成状态
 
-- 完整语言层服务：Racket/C 跨 buffer 补全/文档/man 服务（基础词法/着色/缩进已接入）。
-- docs/completion 的完整行为（文档队列/锁定/异步库文档/跨 buffer workspace）。
-- workspace 真实 AST 分析（当前是纯 token/symbol 索引 + async timer/job 框架）。
-- bilingual 行级翻译/反译/动态词典/异步 job。
-- 浮层交互细节（overlay 已可渲染；交互导航仍按基础命令实现）。
-- 旧 `edit-tui/` 行为全量 parity 迁移与切换入口。
+`rebuild/edit-tui/` 已与旧 `edit-tui/` 功能对齐（详见 [`PARITY.md`](PARITY.md)），
+并且是安装脚本 / 顶层 README 的活跃运行入口；旧 `edit-tui/` 保留作行为对照。
+
+- Racket workspace 使用真实源码/模块分析（`analysis.rkt` + `analysis-edit` +
+  async full/edit job + `(doc-id, version)` CAS），completion / docs / bilingual
+  共享跨 buffer 分析结果。
+- docs：本地定义优先、require wrapper 解析、C 本地 + libc/man、FIFO 历史 / 锁定 /
+  自动锁定 / 异步 job / 状态栏 `doc-lock`。
+- completion：180ms debounce、`C-o`、workspace/require 候选、C `#include` 空 prefix、
+  popup 几何与宽字符截断、docs/show 联动、accept suffix + suppress-next。
+- bilingual：默认翻译表 + 动态词典、源/镜像双向翻译、debounce + translate /
+  translate-edit / retranslate / word job、viewport 同步、detach/reattach、关闭清理。
+- color/face：sync dirty-line 增量重算（缓存放 `world.analysis`，可重建、不进 snapshot）
+  与 async face worker（`face/compute` effect、按 doc 合并最新请求、`face-result`
+  version CAS 整轨 swap、重绘）。
+- layout split/close/focus hook 扩展点；resource 级纯 `command-stack` 动态键表；
+  预建 0..9 多编辑区；行号开关 / help / status / error 格式 / restore 细节对齐。
+- 所有语义状态保持可序列化 S-expr；插件状态、pending-op、job/timer/face 结果协议
+  都不保存 closure 或可变对象。

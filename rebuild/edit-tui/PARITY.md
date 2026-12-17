@@ -81,12 +81,12 @@
   - 预建 0..9 空 area，恢复/切换行为已对齐并有测试。
 - [x] **line numbers**：`C-x n` 切换当前 doc 所有 view 的行号显示，并 flash
   `"line numbers: on/off"`。
-- [~] **status / errors**：
+- [x] **status / errors**：
   - status 含 resource display path、`*` dirty、`line:col`、visible editor pane 数、
     current area、doc-lock、placement、pending key、flash；
   - errors panel 默认隐藏，`C-e` 切换，`M-E` 清空；
-  - [x] error 行格式 `[ERROR] source owner context: message`（severity 大写）；
-    插件/hook/job/IO 异常都进错误表且只存字符串；仍缺旧版时间字段与完整 source 格式。
+  - error 行格式 `HH:MM:SS [ERROR] source owner context: message`（severity 大写，
+    多行消息续行缩进）；插件/hook/job/IO 异常都进错误表且只存字符串。
 - [x] **help**：`C-x h` 打开/聚焦只读 `*help*`；内容包含完整键位说明
   （编辑、查找替换、布局、文件/会话、面板/文档/双语、补全、filetree、资源、输入栏、
   placement、鼠标）；首次挂载 flash `"help opened"`，再次聚焦 flash `"help"`。
@@ -181,13 +181,12 @@
 - [x] **不持久化**：undo/redo 历史、faces、UI/投影 doc 内容、derived doc、
   analysis/source/workspace 缓存、session pending/modal/input/pointer/find/jobs/
   errors/flash/async?、timer/job 请求 id、screen 尺寸。
-- [~] restore 校验 schema；layout 中不存在的 view 裁剪、focus fallback、area-slot
-  保留、id max 校正；损坏快照保持 base world 不改；尚缺空 pane prune/完整旧版
-  fallback 细节。
+- [x] restore 校验 schema；layout 中不存在的 view 裁剪、空 editor pane prune、
+  focus fallback、area-slot 校验保留、id max 校正；损坏快照保持 base world 不改。
 - [x] `C-q s` 写盘，`C-q q` 清理 session；写盘可重复覆盖；旧 schema 明确拒绝（不做
   兼容），不崩溃。
-- [~] 恢复后不出现旧 modal/input/pending（使用 base 的新 session）；插件状态使用
-  base 初始状态；filetree expanded / docs 内容等 presentation cache 仍不恢复。
+- [x] 恢复后不出现旧 modal/input/pending（使用 base 的新 session）；插件状态使用
+  base 初始状态；filetree expanded / docs 内容等 presentation cache 不恢复。
 
 ## 5. 异步运行时 / 事件
 

@@ -11,6 +11,9 @@
          "../edit-tui/model/resource.rkt"
          "../edit-tui/model/program.rkt"
          "../edit-tui/ops/step.rkt"
+         "../edit-tui/api/layout.rkt"
+         "../edit-tui/core/layout/api.rkt"
+         "../edit-tui/model/frame.rkt"
          "../edit-tui/ops/surface.rkt"
          "../edit-tui/ops/session.rkt"
          "../edit-tui/persist/snapshot.rkt"
@@ -91,5 +94,38 @@
   (restore-world base (list 'edit-tui-session 1 (world->sexpr w2))))
 (check-false oklegacy?)
 (check-true (eq? wlegacy base))
+
+;; 空 editor pane 在恢复时被裁剪；focus 落到可见/可聚焦 pane。
+(let ()
+  (define-values (p2 wb0)
+    (bootstrap #:initial-text "abc" #:initial-name "a.txt"
+               #:initial-path file #:workspace-root root
+               #:initial-resource? #t #:screen (rect 0 0 80 24)))
+  (define c2 (make-caps p2))
+  (define-values (wb1 _f1) (step c2 wb0 (list 'resize 80 24)))
+  (define-values (wb2 _f2) (world-split! c2 wb1 'right))
+  (check-equal? (length (q-visible-editor-panes wb2)) 2)
+  (define-values (wb3 ok3?) (restore-world base (snapshot-world wb2)))
+  (check-true ok3?)
+  (check-equal? (length (q-visible-editor-panes wb3)) 1)
+  (check-equal? (q-focus-pane-kind wb3) 'editor)
+  (check-equal? (q-focus-view-id wb3) editor-vid))
+
+;; 保存的 focus 指向不可见 pane 时恢复 fallback 到 editor。
+(let ()
+  (define-values (p3 wf0)
+    (bootstrap #:initial-text "abc" #:initial-name "a.txt"
+               #:initial-path file #:workspace-root root
+               #:initial-resource? #t #:screen (rect 0 0 80 24)))
+  (define c3 (make-caps p3))
+  (define-values (wf1 _f1) (step c3 wf0 (list 'resize 80 24)))
+  ;; errors pane 默认 hidden；把保存 layout focus 指到它。
+  (define fr (world-frame wf1))
+  (define l-hidden (layout-set-focus (q-layout wf1) 'errors))
+  (define wf2 (world-with-frame wf1 (frame-set-layout fr l-hidden)))
+  (define-values (wf3 ok3?) (restore-world base (snapshot-world wf2)))
+  (check-true ok3?)
+  (check-eq? (q-focus-pane-kind wf3) 'editor)
+  (check-equal? (q-focus-view-id wf3) editor-vid))
 
 (delete-directory/files root)

@@ -179,35 +179,93 @@
 (define (nonneg-int? x)
   (and (exact-nonnegative-integer? x) x))
 
-(define (sanitize-layout l available?)
+(define (focus-valid? config l id)
+  (define p (and id (layout-pane l id)))
+  (and p
+       (pane-visible? p)
+       (config-pane-focusable? config (pane-kind p))))
+
+(define (first-focusable l config)
+  (for/first ([pid (in-list (layout-visible-pane-ids l))]
+              #:when (config-pane-focusable?
+                      config (pane-kind (layout-pane l pid))))
+    pid))
+
+(define (first-editor-pane l config)
+  (for/first ([pid (in-list (layout-visible-pane-ids l))]
+              #:when (and (eq? (pane-kind (layout-pane l pid)) 'editor)
+                          (config-pane-focusable?
+                           config (pane-kind (layout-pane l pid)))))
+    pid))
+
+(define (restore-focus l config saved)
+  (cond
+    [(focus-valid? config l saved) saved]
+    [else (or (first-editor-pane l config)
+              (first-focusable l config))]))
+
+(define (filter-layout-views l available?)
+  (for/fold ([l l]) ([pid (in-list (layout-pane-ids l))])
+    (define p (layout-pane l pid))
+    (cond
+      [(not p) l]
+      [else
+       (define views (filter available? (pane-views p)))
+       (define active
+         (or (and (memq (pane-active p) views) (pane-active p))
+             (and (pair? views) (car views))
+             #f))
+       (let-values ([(l* _)
+                     (layout-pane-update l pid
+                                         (lambda (p*) (pane-set-views p* views active)))])
+         l*)])))
+
+(define (editor-pane-ids l)
+  (for/list ([pid (in-list (layout-pane-ids l))]
+             #:when (eq? (pane-kind (layout-pane l pid)) 'editor))
+    pid))
+
+(define (prune-empty-editor-panes l config)
+  (define pids (editor-pane-ids l))
+  (if (<= (length pids) 1)
+      l
+      (for/fold ([l l]) ([pid (in-list pids)])
+        (define p (layout-pane l pid))
+        (cond
+          [(and p (null? (pane-views p)))
+           (define-values (l* ok?)
+             (layout-pane-remove l pid #:config config))
+           (if ok? l* l)]
+          [else l]))))
+
+(define (sanitize-layout l available? config)
   (cond
     [(not l) #f]
     [else
-     (define l1
-       (for/fold ([l* l])
-                 ([pid (in-list (layout-pane-ids l))])
-         (define p (layout-pane l* pid))
-         (define views (filter available? (pane-views p)))
-         (define active
-           (or (and (memq (pane-active p) views) (pane-active p))
-               (and (pair? views) (car views))
-               #f))
-         (let-values ([(l2 _) (layout-pane-update l* pid
-                                                  (lambda (p*) (pane-set-views p* views active)))])
-           l2)))
-     (define focus (layout-focus l1))
-     (define focus*
-       (or (and focus (layout-pane l1 focus) focus)
-           (for/first ([pid (in-list (layout-pane-ids l1))]) pid)))
-     (layout-set-focus l1 focus*)]))
+     (define l1 (filter-layout-views l available?))
+     (define l2 (prune-empty-editor-panes l1 config))
+     (define saved-focus (and l1 (layout-focus l1)))
+     (layout-set-focus l2 (restore-focus l2 config saved-focus))]))
 
-(define (sanitize-areas areas available?)
-  (for/hash ([(aid a) (in-hash areas)])
-    (define al (sanitize-layout (editor-area-layout a) available?))
-    (values aid
-            (if al
-                (struct-copy editor-area a [layout al])
-                a))))
+(define (sanitize-areas areas available? config)
+  (for/fold ([h (hash)]) ([(aid a) (in-hash areas)])
+    (define l (sanitize-layout (editor-area-layout a) available? config))
+    (cond
+      [(or (not l)
+           (for/or ([pid (in-list (layout-pane-ids l))])
+             (not (eq? (pane-kind (layout-pane l pid)) 'editor))))
+       h]
+      [else (hash-set h aid (editor-area l (layout-focus l)))])))
+
+(define (sanitize-area-slot l s)
+  (cond
+    [(not s) #f]
+    [(not (memq (area-slot-side s) '(left right root))) #f]
+    [(not (area-slot-parent-id s)) (area-slot #f 'root)]
+    [(and l (layout-root l)
+          (find-split (layout-root l) (area-slot-parent-id s)))
+     s]
+    [else #f]))
 
 (define (restore-store base-store doc-records counters)
   (define docs (if (list? doc-records) doc-records '()))
@@ -300,16 +358,29 @@
   (define available? (lambda (vid) (and (store-view st* vid) #t)))
   (define raw-frame-data (field 'frame fields #f))
   (define raw-frame (and raw-frame-data (sexpr->frame raw-frame-data)))
+  (define config (and base-frame (frame-layout-config base-frame)))
   (define frame*
     (if (and raw-frame base-frame)
-        (let* ([l0 (sanitize-layout (frame-layout raw-frame) available?)]
+        (let* ([l0 (sanitize-layout (frame-layout raw-frame) available? config)]
                [l (or l0 (frame-layout base-frame))]
-               [areas (sanitize-areas (frame-areas raw-frame) available?)]
-               [slot (frame-area-slot raw-frame)]
+               [areas (sanitize-areas (frame-areas raw-frame)
+                                      available? config)]
+               [slot0 (sanitize-area-slot l (frame-area-slot raw-frame))]
+               [slot (or slot0 (frame-area-slot base-frame))]
                [current (let ([v (frame-current-area raw-frame)])
                           (if (exact-nonnegative-integer? v) v 1))]
-               [next-pane (let ([v (frame-next-pane-id raw-frame)])
-                            (if (exact-nonnegative-integer? v) v 100))])
+               [pane-ids
+                (append (layout-pane-ids l)
+                        (append*
+                         (for/list ([a (in-hash-values areas)])
+                           (layout-pane-ids (editor-area-layout a)))))]
+               [max-pane
+                (for/fold ([m -1]) ([pid (in-list pane-ids)])
+                  (if (and (integer? pid) (> pid m)) pid m))]
+               [next-pane
+                (max (let ([v (frame-next-pane-id raw-frame)])
+                       (if (exact-nonnegative-integer? v) v 100))
+                     (add1 max-pane))])
           (make-frame #:layout l
                       #:areas areas
                       #:current-area current

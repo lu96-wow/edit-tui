@@ -3,6 +3,7 @@
 ;;; rebuild/edit-tui/ops/projection.rkt —— UI / derived 投影写、face、doc/view 生命周期（纯）
 
 (require (except-in racket/list range)
+         racket/date
          racket/string
          "../core/api.rkt"
          "../core/layout/api.rkt"
@@ -314,25 +315,53 @@
     [(warning) "WARN"]
     [else (string-upcase (symbol->string sev))]))
 
+(define (error-time-string seconds)
+  (cond
+    [(and (integer? seconds) (>= seconds 0))
+     (date->string (seconds->date seconds #f) "~H:~M:~S")]
+    [else "00:00:00"]))
+
+(define (context->string ctx)
+  (cond
+    [(not ctx) #f]
+    [(list? ctx) (string-join (map (lambda (x) (format "~a" x)) ctx) " ")]
+    [else (format "~a" ctx)]))
+
 (define (errors->lines+faces errors)
   (cond
     [(null? errors)
      (values (list "(no errors)") (list 'error-empty))]
     [else
      (define rows
-       (for/list ([e (in-list (reverse errors))])
-         (define sev (list-ref e 2))
-         (define src (list-ref e 3))
-         (define owner (list-ref e 4))
-         (define ctx (list-ref e 5))
-         (define msg (list-ref e 6))
-         (define prefix
-           (string-join (filter values (list (format "[~a]" (severity-tag sev))
-                                            (format "~a" src)
-                                            (and owner (format "~a" owner))
-                                            (and ctx (format "~a" ctx)))) " "))
-         (cons (string-append prefix ": " msg)
-               (if (eq? sev 'warning) 'error-warning 'error-error))))
+       (append*
+        (for/list ([e (in-list (reverse errors))])
+          (define tm (list-ref e 1))
+          (define sev (list-ref e 2))
+          (define src (list-ref e 3))
+          (define owner (list-ref e 4))
+          (define ctx (list-ref e 5))
+          (define msg (list-ref e 6))
+          (define ctxs (context->string ctx))
+          (define prefix
+            (string-join
+             (filter values
+                     (list (error-time-string tm)
+                           (format "[~a]" (severity-tag sev))
+                           (format "~a" src)
+                           (and owner (format "~a" owner))
+                           (and ctxs
+                                (not (string=? ctxs ""))
+                                ctxs)))
+             " "))
+          (define face (if (eq? sev 'warning) 'error-warning 'error-error))
+          (define msg-lines (string-split msg "\n" #:trim? #f))
+          (cond
+            [(null? msg-lines)
+             (list (cons (format "~a: (no message)" prefix) face))]
+            [else
+             (cons (cons (format "~a: ~a" prefix (car msg-lines)) face)
+                   (for/list ([line (in-list (cdr msg-lines))])
+                     (cons (string-append "    " line) face)))]))))
      (values (map car rows) (map cdr rows))]))
 
 (define (world-sync-errors! w)

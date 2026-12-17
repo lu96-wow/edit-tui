@@ -129,7 +129,7 @@ cd my-editer
 
 1. 识别 Linux / Termux；
 2. 检查 `racket`、`raco`、`tar` 以及 `tui`、`html-parsing`（只检查，不自动安装）；
-3. 复制 `core/` 和 `edit-tui/` 到安装目录；
+3. 复制 `rebuild/core/` 与 `rebuild/edit-tui/` 到安装目录的 `core/` 与 `edit-tui/`；
 4. 用 `raco make` 编译；
 5. 生成启动器；
 6. 必要时把启动器目录加入 `~/.bashrc`。
@@ -178,7 +178,7 @@ raco pkg install racket-tui html-parsing
 然后在仓库根目录运行：
 
 ```sh
-racket edit-tui/edit.rkt [文件或文件夹]
+racket rebuild/edit-tui/edit.rkt [文件或文件夹]
 ```
 
 参数可省略，默认当前目录。参数是文件夹时直接作为文件树 / workspace 的根；
@@ -214,7 +214,7 @@ M-l            打开 / 关闭 Racket 双语对照
 C-e            显示 / 隐藏错误面板
 ```
 
-完整键位、插件扩展方式、内部分层见 **[`edit-tui/README.md`](edit-tui/README.md)**。
+完整键位、插件扩展方式、内部分层见 **[`rebuild/edit-tui/README.md`](rebuild/edit-tui/README.md)**；重构 parity 清单见 [`rebuild/edit-tui/PARITY.md`](rebuild/edit-tui/PARITY.md)。
 
 ---
 
@@ -246,16 +246,12 @@ C-e            显示 / 隐藏错误面板
 ## 测试
 
 ```sh
-# 全部 edit-tui 回归测试
+# 活跃实现回归测试
+bash rebuild/edit-tui-test/run.sh
+bash rebuild/core-test/run.sh
+
+# 旧 edit-tui/ 测试保留作行为参考（不再是安装入口）
 bash edit-tui/test/run.sh
-
-# 分层 / 依赖方向检查
-racket edit-tui/test/layers.rkt
-
-# 单独运行某个领域测试
-racket edit-tui/test/layout.rkt
-racket edit-tui/test/hooks.rkt
-racket edit-tui/test/filetree.rkt
 ```
 
 测试依赖 `rackunit`，通常随 Racket 一起安装。
@@ -285,20 +281,20 @@ racket edit-tui/test/filetree.rkt
 | 目录 | 内容 |
 |---|---|
 | `rebuild/core/` | 重构后的 core：文本引擎 + 渲染值：buffer / view / document / history / panel / screen |
+| `rebuild/edit-tui/` | 活跃 TUI 实现：纯 world / ops / plugins / config / render / host / persist / lang |
+| `rebuild/edit-tui-test/` | 活跃实现回归测试（含 parity / async / render / world codec） |
 | `core/` | 旧 core 实现（仅作对照，运行时不再依赖） |
-| `edit-tui/` | TUI 应用：State + action、editor 操作面、布局、命令、插件、host |
-| `edit-tui/lang/` | 语言能力：Racket / C 的词法、着色、补全、文档 |
-| `edit-tui/plugins/` | 插件：配对、缩进、着色、文件树、资源、补全、文档、双语 |
-| `edit-tui/host/` | 文件 IO、事件、渲染、workspace、会话持久化 |
+| `edit-tui/` | 旧 TUI 实现，保留作行为对照（安装与运行入口已切到 rebuild） |
 | `history/` | 旧实现，仅作参考，运行时不依赖 |
-| `core-test/`、`edit-tui/test/` | 回归测试 |
+| `core-test/`、`edit-tui/test/` | 旧实现回归测试，保留作行为参考 |
 
 更多设计说明：
 
 - [`rebuild/core/README.md`](rebuild/core/README.md)：core 的设计决策、分层、写入口
-- [`edit-tui/README.md`](edit-tui/README.md)：TUI 目录、数据流、API、完整键位
-- [`edit-tui/lang/README.md`](edit-tui/lang/README.md)：语言能力层约定
-- [`edit-tui/persist/DESIGN.md`](edit-tui/persist/DESIGN.md)：会话持久化设计
+- [`rebuild/edit-tui/README.md`](rebuild/edit-tui/README.md)：活跃 TUI 结构、数据流、运行与测试
+- [`rebuild/edit-tui/DESIGN.md`](rebuild/edit-tui/DESIGN.md)：纯 world / effect-event / 分层设计
+- [`rebuild/edit-tui/PARITY.md`](rebuild/edit-tui/PARITY.md)：旧行为 parity 清单
+- [`rebuild/edit-tui/RENDER.md`](rebuild/edit-tui/RENDER.md) / [`ASYNC.md`](rebuild/edit-tui/ASYNC.md)：渲染与异步协议
 
 ---
 
