@@ -69,7 +69,10 @@ host/tui.rkt (事件循环；只消费 bytes)
   - 布局 / 尺寸变 / 冷启动 → 全量合成 + diff。
 - `cold?` 为真（首次渲染或屏幕尺寸变化）时，shell 先发 `(clear)`，
   再把全量 pieces 画出；否则只画差量 pieces。
-- 光标位置始终通过 `(cursor row col)` / `(cursor-hide)` 输出。
+- **软件光标（默认）**：硬件光标始终隐藏；光标由 selection pieces 中
+  `attr = (cursor . face)` 的 draw op 绘制（`cursor` style = reverse）。
+  `hardware-cursor?` 模式才会输出 `(cursor row col)` + `format-cursor-show`，
+  仅作调试/兼容，不作为默认。
 
 ### 2.4 face / theme
 

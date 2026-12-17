@@ -7,6 +7,7 @@
 - [`DESIGN.md`](DESIGN.md)：总体架构与实施阶段
 - [`RENDER.md`](RENDER.md)：渲染层 / 增量渲染 / theme / paint 管线
 - [`ASYNC.md`](ASYNC.md)：异步 runtime / job worker / timer / IO worker
+- [`PARITY.md`](PARITY.md)：原 edit-tui 功能细节清单 / 重构不丢功能基线
 
 ## 测试
 
@@ -15,8 +16,10 @@ bash rebuild/edit-tui-test/run.sh
 ```
 
 覆盖 world roundtrip / snapshot、纯 edit + hook（pair / undo / redo）、
-workflow（open/save/quit/close + canned io-result）、增量渲染 / overlay、
-以及语义层与语言层无 host/IO 依赖、无模块级可变缓存的静态检查。
+workflow（open/save/quit/close + canned io-result）、增量渲染 / 软件光标 / overlay /
+theme、异步 job/timer/io、color 合成与 focus/bracket parity、输入栏 / placement /
+docs face / error 格式 / mode 判定，以及语义层与语言层无 host/IO 依赖、无模块级可变
+缓存的静态检查。
 
 运行时可用：
 

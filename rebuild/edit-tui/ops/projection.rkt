@@ -297,6 +297,12 @@
      (define-values (w2 ignored-11) (world-set-view-cursor! w1 status-view 0 #:column 0))
      w2]))
 
+(define (severity-tag sev)
+  (case sev
+    [(error) "ERROR"]
+    [(warning) "WARN"]
+    [else (string-upcase (symbol->string sev))]))
+
 (define (errors->lines+faces errors)
   (cond
     [(null? errors)
@@ -310,7 +316,7 @@
          (define ctx (list-ref e 5))
          (define msg (list-ref e 6))
          (define prefix
-           (string-join (filter values (list (format "[~a]" sev)
+           (string-join (filter values (list (format "[~a]" (severity-tag sev))
                                             (format "~a" src)
                                             (and owner (format "~a" owner))
                                             (and ctx (format "~a" ctx)))) " "))
@@ -343,7 +349,12 @@
      (define prefix (input-state-prompt seed))
      (define text (string-append prefix (input-state-text seed)))
      (define cursor (+ (string-length prefix) (input-state-cursor seed)))
-     (define faces (list 'input))
+     (define n (string-length text))
+     (define plen (string-length prefix))
+     ;; prompt prefix 使用 input-prompt face；可编辑文本使用 input face。
+     (define faces
+       (list (for/vector ([i (in-range n)])
+               (if (< i plen) 'input-prompt 'input))))
      (define-values (w1 ignored-14) (world-set-view-content! w vid (list text) faces))
      (define-values (w2 ignored-15) (world-set-view-cursor! w1 vid 0 #:column cursor))
      w2]))

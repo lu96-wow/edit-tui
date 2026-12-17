@@ -84,6 +84,7 @@
    (list
     (cons (seq (k 'enter)) (list 'input-enter))
     (cons (seq (k 'escape)) (list 'input-cancel))
+    (cons (seq (k 'g 'ctrl)) (list 'input-cancel))
     (cons (seq (k 'backspace)) (list 'input-backspace))
     (cons (seq (k 'delete)) (list 'input-delete))
     (cons (seq (k 'left)) (list 'input-left))
@@ -91,7 +92,11 @@
     (cons (seq (k 'home)) (list 'input-home))
     (cons (seq (k 'end)) (list 'input-end))
     (cons (seq (k 'a 'ctrl)) (list 'input-home))
-    (cons (seq (k 'e 'ctrl)) (list 'input-end)))))
+    (cons (seq (k 'h 'ctrl)) (list 'input-home))
+    (cons (seq (k 'e 'ctrl)) (list 'input-end))
+    (cons (seq (k 't 'ctrl)) (list 'input-end))
+    (cons (seq (k 'b 'ctrl)) (list 'input-left))
+    (cons (seq (k 'f 'ctrl)) (list 'input-right)))))
 
 (define placement-command-table
   (table-of

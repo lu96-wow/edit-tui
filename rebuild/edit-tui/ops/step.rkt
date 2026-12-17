@@ -110,51 +110,65 @@
         (case token
           [(press)
            (define h (hit-info w0 l area))
-           (define seam (hit-seam h))
-           (define w-base (set-pointer
-                           (world-with-session w0 (session-with-pointer (world-session w0) #f))
-                           #f))
+           (define m (q-modal w0))
+           (define placement-click? (and (pair? m) (eq? (car m) 'placement)))
+           (define (normal-press)
+             (define seam (hit-seam h))
+             (define w-base (set-pointer
+                             (world-with-session w0 (session-with-pointer (world-session w0) #f))
+                             #f))
+             (cond
+               [seam
+                (define d (layout-seam-drag-start
+                           l area row col
+                           #:config (frame-layout-config fr)
+                           #:seam seam
+                           #:solution (hit-solution h)))
+                (cond
+                  [(not d) (values w-base '())]
+                  [else
+                   (values (set-pointer
+                            w-base
+                            (list 'drag
+                                  (drag-split-id d) (drag-axis d)
+                                  (drag-start-row d) (drag-start-col d)
+                                  (drag-start-ratio d) (drag-start-left d)
+                                  (drag-fixed-side d)))
+                           '())])]
+               [else
+                (define pid (hit-pane-id h))
+                (define p (and pid (layout-pane l pid)))
+                (cond
+                  [(and p (layout-pane-focusable? l (frame-layout-config fr) pid))
+                   (define w1 (world-with-frame w-base
+                                                (frame-set-layout fr (layout-set-focus l pid))))
+                   (define cid (hit-content-pane-id h))
+                   (define cp (and cid l (layout-pane l cid)))
+                   (define cvid (and cp (pane-active cp)))
+                   (cond
+                     [(and cvid (memq (pane-kind cp) '(editor sidebar))
+                           (hit-content-row h) (hit-content-col h))
+                      (define-values (line col*)
+                        (world-view-screen->point/nearest
+                         w1 cvid (hit-content-row h) (hit-content-col h)))
+                      (define-values (w2 fx2)
+                        (surface-set-point! caps w1 cvid line col*))
+                      (define w3 (set-pointer
+                                  w2 (list 'select-drag cid cvid)))
+                      (values w3 fx2)]
+                     [else (values w1 '())])]
+                  [else (values w-base '())])]))
            (cond
-             [seam
-              (define d (layout-seam-drag-start
-                         l area row col
-                         #:config (frame-layout-config fr)
-                         #:seam seam
-                         #:solution (hit-solution h)))
-              (cond
-                [(not d) (values w-base '())]
-                [else
-                 (values (set-pointer
-                          w-base
-                          (list 'drag
-                                (drag-split-id d) (drag-axis d)
-                                (drag-start-row d) (drag-start-col d)
-                                (drag-start-ratio d) (drag-start-left d)
-                                (drag-fixed-side d)))
-                         '())])]
-             [else
+             [placement-click?
               (define pid (hit-pane-id h))
-              (define p (and pid (layout-pane l pid)))
+              (define p (and pid l (layout-pane l pid)))
               (cond
-                [(and p (layout-pane-focusable? l (frame-layout-config fr) pid))
-                 (define w1 (world-with-frame w-base
-                                              (frame-set-layout fr (layout-set-focus l pid))))
-                 (define cid (hit-content-pane-id h))
-                 (define cp (and cid l (layout-pane l cid)))
-                 (define cvid (and cp (pane-active cp)))
-                 (cond
-                   [(and cvid (memq (pane-kind cp) '(editor sidebar))
-                         (hit-content-row h) (hit-content-col h))
-                    (define-values (line col*)
-                      (world-view-screen->point/nearest
-                       w1 cvid (hit-content-row h) (hit-content-col h)))
-                    (define-values (w2 fx2)
-                      (surface-set-point! caps w1 cvid line col*))
-                    (define w3 (set-pointer
-                                w2 (list 'select-drag cid cvid)))
-                    (values w3 fx2)]
-                   [else (values w1 '())])]
-                [else (values w-base '())])])]
+                [(and p (eq? (pane-kind p) 'editor))
+                 (define-values (w* handled?)
+                   (placement-commit-to-pane w0 pid))
+                 (if handled? (values w* '()) (normal-press))]
+                [else (normal-press)])]
+             [else (normal-press)])]
           [(move)
            (define ptr (session-pointer sess))
            (cond

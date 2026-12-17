@@ -27,12 +27,14 @@
   (define-values (rs* render selection screen cold?)
     (world->render-frame (unbox state-box) (unbox render-box) overlays))
   (set-box! render-box rs*)
-  ;; 冷启动 / 尺寸变化：clear + 全量 pieces；否则只画差量 pieces。
-  (define ops (frame->paint-ops render selection screen #:clear? cold?))
-  (define out (paint-ops->tui-bytes ops))
-  (unless (zero? (bytes-length out))
-    (tui:put-bytes out)
-    (tui:flush!)))
+  (unless (and (not cold?) (null? render) (null? selection))
+    ;; 冷启动 / 尺寸变化：clear + 全量 pieces；否则只画差量 pieces。
+    ;; 默认纯软件光标：cursor overlay 在 pieces 里，硬件光标保持隐藏。
+    (define ops (frame->paint-ops render selection screen #:clear? cold?))
+    (define out (paint-ops->tui-bytes ops))
+    (unless (zero? (bytes-length out))
+      (tui:put-bytes out)
+      (tui:flush!))))
 
 (define (run-tui program world
                  #:initial-events [initial-events '()]

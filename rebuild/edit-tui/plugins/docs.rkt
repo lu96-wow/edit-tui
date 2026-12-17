@@ -96,6 +96,13 @@
                     (string-split snip "\n" #:trim? #f))
             (list name "── 本地定义 ──" "(not found)"))])])) 
 
+(define (docs-faces lines)
+  (for/list ([line (in-list lines)] [i (in-naturals)])
+    (cond
+      [(zero? i) 'docs-title]
+      [(or (string-prefix? line "──") (string=? line "No docs yet")) 'docs-dim]
+      [else 'docs-body])))
+
 (define (show-name caps world ps name)
   (cond
     [(not (docs-state? ps)) (values world ps '())]
@@ -104,7 +111,7 @@
                    (and vid (q-view-doc-id world vid))))
      (define lines (local-def-lines world did name))
      (define-values (w1 fx)
-       (world-set-view-content! world (docs-vid ps) lines (list 'docs-line)))
+       (world-set-view-content! world (docs-vid ps) lines (docs-faces lines)))
      (values w1 ps fx)]))
 
 (define (docs-owner-action caps world ps payload)

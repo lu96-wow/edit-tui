@@ -5,8 +5,12 @@
 ;;; paint op 是普通列表（纯数据，可测试）：
 ;;;   (clear)
 ;;;   (draw row col text attr)     ; attr = #f | symbol | face | (overlay . face)
-;;;   (cursor row col)
+;;;   (cursor row col)             ; 可选：仅 hardware-cursor? 模式
 ;;;   (cursor-hide)
+;;;
+;;; 默认使用**软件光标**：硬件光标始终隐藏，光标由 selection pieces 中
+;;; attr = (cursor . face) 的 draw op 以 reverse 样式绘制。hardware-cursor?
+;;; 只作为可选的调试/兼容模式。
 ;;;
 ;;; 本模块不 require tui / host / IO。颜色 / 属性翻译在 host/render.rkt。
 
@@ -30,7 +34,9 @@
       (list 'cursor (br:cursor-row cur) (br:cursor-column cur))
       (list 'cursor-hide)))
 
-(define (pieces->paint-ops render selection screen #:clear? [clear? #f])
+(define (pieces->paint-ops render selection screen
+                           #:clear? [clear? #f]
+                           #:hardware-cursor? [hardware-cursor? #f])
   (define all (sort (append render selection) piece-before?))
   (append
    (if clear? (list (list 'clear)) '())
@@ -40,10 +46,16 @@
            (br:piece-column p)
            (br:piece-text p)
            (br:piece-attr p)))
-   (list (cursor-op screen))))
+   (if hardware-cursor?
+       (list (cursor-op screen))
+       (list (list 'cursor-hide)))))
 
-(define (frame->paint-ops render selection screen #:clear? [clear? #f])
-  (pieces->paint-ops render selection screen #:clear? clear?))
+(define (frame->paint-ops render selection screen
+                         #:clear? [clear? #f]
+                         #:hardware-cursor? [hardware-cursor? #f])
+  (pieces->paint-ops render selection screen
+                     #:clear? clear?
+                     #:hardware-cursor? hardware-cursor?))
 
 (define (paint-op? x)
   (and (pair? x)

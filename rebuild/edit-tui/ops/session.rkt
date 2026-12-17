@@ -24,7 +24,7 @@
          input-delete input-left input-right input-home input-end input-paste
          input-submit-dispatch
          placement-active? placement-view-id placement-start placement-cancel
-         placement-commit placement-focus
+         placement-commit placement-commit-to-pane placement-focus
          find-open-prompt find-submit! find-current find-next! find-prev!)
 
 (define (flash-world w text)
@@ -210,6 +210,24 @@
            "placement cancelled")
           '()))
 
+(define (placement-commit-to-pane w pid)
+  ;; -> (values world handled?)
+  (define vid (placement-view-id w))
+  (define l (q-layout w))
+  (define p (and l pid (layout-pane l pid)))
+  (cond
+    [(or (not vid) (not p) (not (eq? (pane-kind p) 'editor)))
+     (values w #f)]
+    [else
+     (define-values (l* ok?) (layout-pane-add-view l pid vid))
+     (cond
+       [(not ok?) (values (flash-world w "place: target pane missing") #f)]
+       [else
+        (define l** (layout-set-focus l* pid))
+        (define w1 (world-with-frame w (frame-set-layout (world-frame w) l**)))
+        (define w2 (world-with-session w1 (session-with-modal (world-session w1) #f)))
+        (values (flash-world w2 "view placed") #t)])]))
+
 (define (placement-commit w)
   (define vid (placement-view-id w))
   (cond
@@ -223,14 +241,8 @@
      (cond
        [(not pid) (values (flash-world w "place: no editor pane") '())]
        [else
-        (define l (q-layout w))
-        (define-values (l* ok?) (layout-pane-add-view l pid vid))
-        (if (not ok?)
-            (values (flash-world w "place: target pane missing") '())
-            (let* ([l** (layout-set-focus l* pid)]
-                   [w1 (world-with-frame w (frame-set-layout (world-frame w) l**))]
-                   [w2 (world-with-session w1 (session-with-modal (world-session w1) #f))])
-              (values (flash-world w2 "view placed") '())))])]))
+        (define-values (w* handled?) (placement-commit-to-pane w pid))
+        (values w* '())])]))
 
 (define (placement-focus w dir)
   (define l (q-layout w))

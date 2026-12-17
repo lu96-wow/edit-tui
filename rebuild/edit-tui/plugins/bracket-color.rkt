@@ -1,79 +1,65 @@
 #lang racket
 
-;;; rebuild/edit-tui/plugins/bracket-color.rkt —— 纯括号着色（演示 face/纯插件）
+;;; rebuild/edit-tui/plugins/bracket-color.rkt —— text mode 通用括号着色（纯）
 ;;;
-;;; state: hash doc-id -> 已着色 version（纯值）。
-;;; face 计算是纯函数；写入通过 world-set-view-face-track!（带 base-version CAS）。
+;;; 只处理 text mode（或没有 mode）的 user doc；Racket / C 分别由各自 color 插件
+;;; 内部合成括号 face，避免两个 writer 互相覆盖整轨。
+;;; state : hash doc-id -> (list version focus)。
 
 (require (except-in racket/list range)
-         racket/string
          "../api/value.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
-         "../api/doc.rkt")
+         "../api/doc.rkt"
+         (only-in "../lang/shared/bracket.rkt"
+                  generic-bracket-open-lines
+                  generic-bracket-state-bracket-roles
+                  generic-bracket-position-at-focus
+                  generic-bracket-pair-map/lines)
+         (prefix-in cc: "color-common.rkt"))
 
 (provide bracket-color-plugin)
 
-(define (depth->face d)
-  (string->symbol (format "bracket-depth-~a" (modulo d 8))))
+(define (text-doc? world did)
+  (let ([mode (q-doc-mode world did)])
+    (or (eq? mode 'text) (not mode))))
 
-(define (line-faces line depth)
-  (define n (string-length line))
-  (define v (make-vector n #f))
-  (let loop ([i 0] [d depth])
-    (cond
-      [(>= i n) (values v d)]
-      [else
-       (define c (string-ref line i))
-       (define d*
-         (cond
-           [(or (char=? c #\() (char=? c #\[) (char=? c #\{)) (add1 d)]
-           [(or (char=? c #\)) (char=? c #\]) (char=? c #\})) (max 0 (sub1 d))]
-           [else d]))
-       (define f
-         (if (or (char=? c #\() (char=? c #\[) (char=? c #\{)
-                 (char=? c #\)) (char=? c #\]) (char=? c #\})
-                 (positive? d))
-             (depth->face d)
-             #f))
-       (vector-set! v i f)
-       (loop (add1 i) d*)])))
+(define (state-entry ps did)
+  (if (hash? ps) (hash-ref ps did #f) #f))
 
-(define (lines->face-track lines)
-  (let loop ([ls lines] [depth 0] [acc '()])
-    (cond
-      [(null? ls) (reverse acc)]
-      [else
-       (define-values (row d*) (line-faces (car ls) depth))
-       (loop (cdr ls) d* (cons row acc))])))
-
-(define (color-doc world did)
-  ;; -> (values world' colored?)
-  (define lines (q-doc-lines world did))
-  (cond
-    [(not lines) (values world #f)]
-    [else
-     (define version (q-doc-version world did))
-     (define track (lines->face-track lines))
-     (define vids (or (q-view-ids-for-doc world did) '()))
-     (define-values (w* accepted?)
-       (for/fold ([w world] [ok? #t])
-                 ([vid (in-list vids)])
-         (define-values (w1 a?) (world-set-view-face-track! w vid track
-                                                           #:base-version version
-                                                           #:key (list 'bracket version)))
-         (values w1 (and ok? a?))))
-     (values w* accepted?)]))
+(define (entry-current? e version focus)
+  (and (pair? e)
+       (equal? (car e) version)
+       (equal? (cdr e) focus)))
 
 (define (apply-color world ps did)
   (define doc (q-doc world did))
-  (define ver (and doc (doc-version doc)))
+  (define version (and doc (doc-version doc)))
+  (define focus (and doc (cc:doc-focus-info world did)))
   (cond
-    [(or (not doc) (not (eq? (doc-role doc) 'user))) (values world ps '())]
-    [(equal? (hash-ref ps did #f) ver) (values world ps '())]
+    [(or (not doc) (not (eq? (doc-role doc) 'user)) (not (text-doc? world did)))
+     (values world (if (hash? ps) ps (hash)) '())]
+    [(entry-current? (state-entry (if (hash? ps) ps (hash)) did) version focus)
+     (values world (if (hash? ps) ps (hash)) '())]
     [else
-     (define-values (w* ok?) (color-doc world did))
-     (values w* (hash-set ps did ver) '())]))
+     (define lines (doc-lines doc))
+     (define bstate (generic-bracket-open-lines lines))
+     (define bracket (generic-bracket-state-bracket-roles bstate))
+     (define match-roles
+       (and focus
+            (let ([bpos (generic-bracket-position-at-focus bracket focus)])
+              (and bpos
+                   (cc:bracket-match-roles bracket focus
+                                           (generic-bracket-pair-map/lines lines))))))
+     (define track (cc:faces-track #f #f bracket #f match-roles))
+     (define w*
+       (for/fold ([w world]) ([vid (in-list (or (q-view-ids-for-doc world did) '()))])
+         (define-values (w1 _accepted?)
+           (world-set-view-face-track! w vid track
+                                       #:base-version version
+                                       #:key (list 'bracket-color did version focus match-roles)))
+         w1))
+     (values w* (hash-set (if (hash? ps) ps (hash)) did (cons version focus)) '())]))
 
 (define (sync-color caps world ps)
   (define vid (q-focus-view-id world))

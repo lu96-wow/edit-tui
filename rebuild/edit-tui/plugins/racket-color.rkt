@@ -1,9 +1,10 @@
 #lang racket
 
-;;; rebuild/edit-tui/plugins/racket-color.rkt —— Racket 语法着色（纯语言层）
+;;; rebuild/edit-tui/plugins/racket-color.rkt —— Racket 语法 / 同词 / 括号着色（纯）
 ;;;
-;;; face 计算是纯函数：lang/racket/color -> face track；写回通过
-;;; world-set-view-face-track!（base-version CAS）。state 只记录已着色 version。
+;;; 一个 writer 按固定顺序合成 bracket → word → syntax，整轨写回并通过
+;;; base-version CAS 校验；光标所在 symbol 抑制 word-color，光标括号高亮配对。
+;;; state : hash doc-id -> (list version focus)。
 
 (require (except-in racket/list range)
          racket/string
@@ -12,60 +13,57 @@
          "../api/query.rkt"
          "../api/doc.rkt"
          "../lang/racket/color/color.rkt"
-         "../lang/shared/bracket.rkt")
+         (only-in "../lang/racket/color/bracket.rkt" bracket-pair-map)
+         (only-in "../lang/shared/bracket.rkt" generic-bracket-position-at-focus)
+         (prefix-in cc: "color-common.rkt"))
 
 (provide racket-color-plugin)
-
-(define (role->face role)
-  (and role (face role #f '())))
-
-(define (role-at vec i)
-  (and vec (< i (vector-length vec)) (vector-ref vec i)))
-
-(define (combine-roles syn word br)
-  (cond
-    [(or syn word br)
-     (face (or syn word br) #f '())]
-    [else #f]))
-
-(define (state->face-track cs lines)
-  (define syn (color-state-syntax-roles cs))
-  (define wr (color-state-word-roles cs))
-  (define br (color-state-bracket-roles cs))
-  (for/list ([line (in-list lines)] [i (in-naturals)])
-    (define n (string-length line))
-    (define sv (and (< i (vector-length syn)) (vector-ref syn i)))
-    (define wv (and (< i (vector-length wr)) (vector-ref wr i)))
-    (define bv (and (< i (vector-length br)) (vector-ref br i)))
-    (for/vector ([j (in-range n)])
-      (combine-roles (role-at sv j) (role-at wv j) (role-at bv j)))))
 
 (define (racket-doc? world did)
   (or (eq? (q-doc-mode world did) 'racket)
       (let ([lines (q-doc-lines world did)])
         (and (pair? lines)
-             (regexp-match? #rx"^#lang[ \t]+racket" (car lines))))))
+             (regexp-match? #rx"^[ \t]*#lang[ \t]+racket" (car lines))))))
+
+(define (state-entry ps did)
+  (if (hash? ps) (hash-ref ps did #f) #f))
+
+(define (entry-current? e version focus)
+  (and (pair? e)
+       (equal? (car e) version)
+       (equal? (cdr e) focus)))
 
 (define (apply-color world ps did)
   (define doc (q-doc world did))
   (define version (and doc (doc-version doc)))
+  (define focus (and doc (cc:doc-focus-info world did)))
   (cond
     [(or (not doc) (not (eq? (doc-role doc) 'user)) (not (racket-doc? world did)))
      (values world (if (hash? ps) ps (hash)) '())]
-    [(equal? (hash-ref (if (hash? ps) ps (hash)) did #f) version)
+    [(entry-current? (state-entry (if (hash? ps) ps (hash)) did) version focus)
      (values world (if (hash? ps) ps (hash)) '())]
     [else
      (define lines (doc-lines doc))
      (define cs (color-open-lines lines))
-     (define track (state->face-track cs lines))
+     (define syntax (color-state-syntax-roles cs))
+     (define word (color-state-word-roles cs))
+     (define bracket (color-state-bracket-roles cs))
+     (define suppress (cc:focus-suppress word focus))
+     (define match-roles
+       (and focus
+            (let ([bpos (generic-bracket-position-at-focus bracket focus)])
+              (and bpos
+                   (cc:bracket-match-roles bracket focus
+                                           (bracket-pair-map (string-join lines "\n")))))))
+     (define track (cc:faces-track syntax word bracket suppress match-roles))
      (define w*
        (for/fold ([w world]) ([vid (in-list (or (q-view-ids-for-doc world did) '()))])
-         (define-values (w1 accepted?)
+         (define-values (w1 _accepted?)
            (world-set-view-face-track! w vid track
                                        #:base-version version
-                                       #:key (list 'racket-color did version)))
+                                       #:key (list 'racket-color did version focus match-roles)))
          w1))
-     (values w* (hash-set (if (hash? ps) ps (hash)) did version) '())]))
+     (values w* (hash-set (if (hash? ps) ps (hash)) did (cons version focus)) '())]))
 
 (define (sync-color caps world ps)
   (define vid (q-focus-view-id world))

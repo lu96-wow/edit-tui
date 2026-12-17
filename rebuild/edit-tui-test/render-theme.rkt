@@ -28,10 +28,14 @@
 (check-equal? (car ops) '(clear))
 (check-equal? (cadr ops) '(draw 0 0 "a" (selection . syntax-keyword)))
 (check-equal? (caddr ops) '(draw 0 2 "b" syntax-keyword))
-(check-equal? (cadddr ops) '(cursor 0 1))
+(check-equal? (cadddr ops) '(cursor-hide))
 
 (define bytes (paint-ops->tui-bytes ops))
 (check-true (bytes? bytes))
 (check-true (> (bytes-length bytes) 0))
 (check-true (regexp-match? #rx"a" bytes))
 (check-true (regexp-match? #rx"b" bytes))
+;; 默认纯软件光标：不出现硬件光标 show；hardware 模式才出现 cursor op。
+(check-false (regexp-match? #rx"\u001b\\[\\?25h" bytes))
+(check-equal? (car (frame->paint-ops '() '() scr #:hardware-cursor? #t))
+              '(cursor 0 1))
