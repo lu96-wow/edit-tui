@@ -505,38 +505,42 @@ io-result(ok, text)
 - 写文件失败转入纯 `record-error` + flash；成功更新 resource 的 path/mode/saved-version。
 - 这样 open/save/quit/filetree 流程也能纯测试：给 `step` 喂 canned `io-result` 即可。
 
-### 5.8 jobs / timers / workspace / source
+### 5.8 jobs / timers / workspace / source / 异步运行时
+
+详细设计见 [`ASYNC.md`](ASYNC.md)。
 
 - job 账本就是 world.session.jobs 的纯值；提交 job：
   - 分配纯 job-id（world 计数器），更新账本，产出 `(effect (job/submit ...))`；
-  - shell 把 job 派发给 worker/service，完成后发 `(job-result id kind result tag)` event；
+  - shell runtime 把 job 派发到 worker 线程池，完成后发
+    `(job-result id kind result tag)` event；
   - `step` 校验账本 + 调用纯 job-result handlers + 清理。
-- service 声明为纯 `payload -> result`（如 completion / workspace analysis / translation），
-  或由 shell 提供的 effectful service adapter（filetree 扫描、man/docs 查询、语言解析读取磁盘）。
-  两类对插件都表现为相同的 job 协议，输入输出必须是纯 S-exp。
-- timer：timer-id 由纯计数器分配，`schedule`/`cancel` 是 effect；到点 shell 发
-  `(timer id)` event，插件 handler 纯更新。
-- source-store 不再是隐藏 host 状态：`sources` 是 `resources + user docs` 的纯投影
-  （buffer 优先于 disk，未打开文件由语言层按需读）；需要时作为 `analysis.sources` 值
-  或纯查询函数。
-- workspace 是纯分析结果 / 异步 job 结果安装到 world.analysis，按 `(doc-id, version)`
-  CAS；completion/docs 通过只读 capability 访问。shell 只负责跑分析函数/worker 和
-  缓存，不持有语义真相。
-- 无 `editor-services` mutable struct；host 运行时只持有设备/线程/channel/队列。
+- service 声明为纯 `payload -> result`；worker 异常统一转 `job-error` 值。
+- timer：timer-id 由纯计数器分配，`schedule`/`cancel` 是 effect；shell timer
+  runtime 到点发 `(timer id)` event，插件 handler 纯更新。
+- IO：`fs/read` / `fs/write` 由 shell io worker 执行，结果作为
+  `(io-result req-id ok? data)` event 回来；主线程不阻塞。
+- source-store 不再是隐藏 host 状态：`sources` 是 `resources + user docs` 的纯投影；
+  workspace 是纯分析结果 / 异步 job 结果安装到 world.analysis，按
+  `(doc-id, version)` CAS。
+- 异步 shell 只持有线程 / channel / 队列 / 线程池，不持有语义真相；
+  headless 同步解释器保留同一 effect/event 协议用于单测与脚本。
 
 ### 5.9 render 与 shell
 
-- `project` 是整个世界的纯投影：
-  ```racket
-  (project : world -> scene)       ; 文本行 + face + 光标/选区 + 边框/overlay
-  (scene-patch : old-cache scene -> (values cache' patch))
-  ```
-  render cache 是纯值（可放 world.render-cache 或 shell 持有）；patch 是纯数据。
-- `host/tui.rkt` 只把 patch/bytes 写终端；不计算布局/文本。
-- 若复用 `rebuild/core` 的几何/文本/面板算法，只使用其纯值/纯函数模块；当前
-  `rebuild/core` 的 mutable `buffer/view` 对象不进入语义状态。可以在 render 层做一个
-  shell-held 临时适配缓存，或把所需的 render 投影纯函数化。原则：**任何 mutable core
-  对象都不是 edit-tui 的权威状态**。
+详细设计见 [`RENDER.md`](RENDER.md)。
+
+- 权威状态是纯 world；渲染投影 = world + shell-held `render-state` + overlays。
+- `render/bridge.rkt`：
+  - `render-state` 显式保存 doc version / core buffer / core view / core render cache；
+  - 按纯 doc version 同步 core buffer，未变时复用对象；
+  - overlay 作为额外 core panel 叠加；
+  - core `render-display-patch` 产出 render / selection pieces。
+- `render/paint.rkt`（纯）把 pieces + screen 变成 S-expr paint ops：
+  `(clear) | (draw row col text attr) | (cursor row col) | (cursor-hide)`。
+- `config/theme.rkt` 是纯 theme 数据；`host/render.rkt` 安装 tui 样式并把
+  paint ops 翻译为带颜色 / 属性的终端 bytes。
+- `host/tui.rkt` 只消费 paint ops / bytes 与驱动事件循环；不计算布局 / 文本。
+- **任何 mutable core 对象都不是 edit-tui 的权威状态**；`render-state` 可丢弃重建。
 
 ### 5.10 持久化
 
@@ -802,9 +806,13 @@ capability，返回新的 world/ps/effects。插件状态由 runner 按 owner �
   （`rebuild/edit-tui/edit.rkt`）、session 文件读写。
 - Phase 5 收口：quit/save/close 的纯 pending-op continuation 串联完成（保存成功后
   自动继续 quit/close）；canned io-result 端到端测试已建立。
-- Phase 6 首批：TUI 渲染改为壳持有 `render-state` + core `render-display-patch`
-  增量 pieces（冷启动全量，其余只写差量），插件 overlay 作为额外 panel 叠加；
-  清理了语言层的模块级可变缓存 / delay。
+- Phase 6 渲染层：壳持有 `render-state` + core `render-display-patch` 增量 pieces；
+  纯 `render/paint.rkt` 产出 paint ops；`config/theme.rkt` + `host/render.rkt`
+  完成 face/overlay/theme 到 tui bytes 的翻译；冷启动/resize clear + 全量，其余增量。
+- Phase 6 异步：`host/runtime.rkt` 落地 job worker 线程池、IO worker、timer runtime、
+  幂等派发与单一 event-channel；`host/tui.rkt` 不再阻塞执行 job/IO；同步
+  `host/effects.rkt` 保留同一协议用于 headless / mock 测试。
+- 测试：新增 render theme/attr、paint ops、异步 job/timer/IO、async workspace
+  timer→job→CAS 端到端用例。
 - 下一阶段：完整语言服务（跨 buffer 补全/docs/man）、真实 AST workspace 分析、
-  完整 docs/completion/bilingual 行为、真实异步 job worker 池、TUI face/theme、
-  旧行为全量 parity 迁移与入口切换。
+  完整 docs/completion/bilingual 行为、旧行为全量 parity 迁移与入口切换。

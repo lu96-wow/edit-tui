@@ -1,52 +1,67 @@
 #lang racket
 
-;;; rebuild/edit-tui/host/effects.rkt —— effect 解释器 + headless 驱动（唯一 impure 边界）
+;;; rebuild/edit-tui/host/effects.rkt —— 同步 effect 解释器 + headless 驱动
+;;;
+;;; 交互式 shell 使用 host/runtime.rkt 的异步 worker；
+;;; 这里保留同一 effect/event 协议的同步执行版本，用于 headless 脚本与确定性测试。
+;;; IO 可注入 mock（#:io-read / #:io-write）；默认使用真实文件 IO。
 
 (require racket/file
+         racket/match
          racket/path
          racket/string
          "../core/job/api.rkt"
          "../model/program.rkt"
          "../ops/step.rkt")
 
-(provide run-effect run-effects run-headless)
+(provide io-result
+         run-effect
+         run-effects
+         run-headless)
 
 (define (io-result req ok? data)
   (list 'io-result req ok? data))
 
-(define (run-effect e registry)
-  ;; -> (listof event)
+(define (default-io-write path text)
+  (display-to-file text path #:exists 'truncate)
+  #t)
+
+;; -> (listof event)
+(define (run-effect e registry
+                    #:io-read [io-read file->string]
+                    #:io-write [io-write default-io-write])
   (cond
-    [(not (pair? e)) '()]
-    [(eq? (car e) 'effect)
-     (define kind (cadr e))
-     (define args (cddr e))
-     (case kind
-       [(fs/read)
-        (match-define (list req path) args)
+    [(not (and (pair? e) (eq? (car e) 'effect))) '()]
+    [else
+     (match e
+       [(list 'effect 'fs/read req path)
         (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
-          (list (io-result req #t (file->string path))))]
-       [(fs/write)
-        (match-define (list req path text) args)
+          (list (io-result req #t (io-read path))))]
+       [(list 'effect 'fs/write req path text)
         (with-handlers ([exn:fail? (lambda (ex) (list (io-result req #f (exn-message ex))))])
-          (display-to-file text path #:exists 'truncate)
+          (io-write path text)
           (list (io-result req #t #t)))]
-       [(job/submit)
-        (match-define (list id job-kind payload tag) args)
+       [(list 'effect 'job/submit id job-kind payload tag)
         (define j (job id job-kind payload tag))
         (define result
           (with-handlers ([exn:fail? (lambda (ex) (job-error (exn-message ex)))])
             (run-service registry j)))
         (list (list 'job-result id job-kind result tag))]
-       [(timer/schedule timer/cancel) '()]
-       [else '()])]
-    [else '()]))
+       [(list 'effect 'timer/schedule _id _delay) '()]
+       [(list 'effect 'timer/cancel _id) '()]
+       [_ '()])]))
 
-(define (run-effects effects registry)
-  (append* (for/list ([e (in-list effects)]) (run-effect e registry))))
+(define (run-effects effects registry
+                     #:io-read [io-read file->string]
+                     #:io-write [io-write default-io-write])
+  (append* (for/list ([e (in-list effects)])
+             (run-effect e registry #:io-read io-read #:io-write io-write))))
 
-;; 同步 headless 驱动：step -> 执行 effects -> 结果作为 events 继续。
-(define (run-headless program world events #:max-steps [max-steps 1000])
+;; 同步 headless 驱动：step -> 同步执行 effects -> 结果作为 events 继续。
+(define (run-headless program world events
+                      #:max-steps [max-steps 1000]
+                      #:io-read [io-read file->string]
+                      #:io-write [io-write default-io-write])
   (define caps (make-caps program))
   (define registry (program-service-registry program))
   (let loop ([w world] [queue events] [n 0])
@@ -55,5 +70,5 @@
       [else
        (define ev (car queue))
        (define-values (w1 fx) (step caps w ev))
-       (define next (run-effects fx registry))
+       (define next (run-effects fx registry #:io-read io-read #:io-write io-write))
        (loop w1 (append (cdr queue) next) (add1 n))])))

@@ -2,6 +2,12 @@
 
 按 `DESIGN.md` 实现的纯函数式 world + 纯 S-expr 状态 + 极薄 shell。
 
+## 文档
+
+- [`DESIGN.md`](DESIGN.md)：总体架构与实施阶段
+- [`RENDER.md`](RENDER.md)：渲染层 / 增量渲染 / theme / paint 管线
+- [`ASYNC.md`](ASYNC.md)：异步 runtime / job worker / timer / IO worker
+
 ## 测试
 
 ```sh
@@ -51,9 +57,16 @@ racket rebuild/edit-tui/edit.rkt [文件或目录]
 - `render/bridge.rkt`：壳持有的 `render-state`（core buffer/view 复用 + core
   `render-display-patch` 缓存）；纯 doc version 未变时复用对象，变化时同步；插件
   overlay 作为额外 core panel 叠加；输出 render / selection 增量 pieces。
-- `host/tui.rkt`：使用增量 pieces 写终端（冷启动全量清屏一次），支持异步 timer /
-  overlay；face/theme 渲染仍是最小纯文本实现。
-- `host/effects.rkt`：fs/read/write/job service effect 解释器 + headless loop。
+- `render/paint.rkt`（纯）：pieces + screen -> paint ops
+  `(clear) | (draw row col text attr) | (cursor row col) | (cursor-hide)`。
+- `config/theme.rkt`（纯）：默认 theme 数据；`host/render.rkt` 安装 tui 样式并把
+  face / overlay attr 翻译为带颜色 / 属性的终端 bytes。
+- `host/tui.rkt`：冷启动 / resize 时 clear + 全量，其余写增量 paint bytes；
+  通过 `tui:on-source` 接收异步 job / timer / io 事件并重绘。
+- `host/runtime.rkt`：异步 shell runtime —— job worker 线程池、IO worker、timer
+  运行时与幂等派发；结果统一进 event-channel，再送回纯 `step`。
+- `host/effects.rkt`：同步 effect 解释器 + headless loop（同一 effect/event 协议，
+  可注入 mock IO，供脚本 / 单测使用）。
 - `host/services.rkt`：host-owned filetree scan service（IO 只留在 shell）。
 - `host/event.rkt` + `host/tui.rkt` + `edit.rkt`：终端事件适配、最小 TUI 循环、
   timer effect 线程与 session 读写；可直接 `racket rebuild/edit-tui/edit.rkt`。
@@ -74,5 +87,5 @@ racket rebuild/edit-tui/edit.rkt [文件或目录]
 - docs/completion 的完整行为（文档队列/锁定/异步库文档/跨 buffer workspace）。
 - workspace 真实 AST 分析（当前是纯 token/symbol 索引 + async timer/job 框架）。
 - bilingual 行级翻译/反译/动态词典/异步 job。
-- 终端 TUI 的 face/theme 渲染、浮层交互细节（增量 patch 与 overlay panel 已接通）。
-- 旧 `edit-tui/` 行为全量 parity 迁移与切换入口；真实异步 job worker 池。
+- 浮层交互细节（overlay 已可渲染；交互导航仍按基础命令实现）。
+- 旧 `edit-tui/` 行为全量 parity 迁移与切换入口。

@@ -1,6 +1,7 @@
 #lang racket
 
 (require rackunit
+         racket/string
          "../edit-tui/app/bootstrap.rkt"
          "../edit-tui/model/world.rkt"
          "../edit-tui/model/query.rkt"
@@ -9,6 +10,7 @@
          "../edit-tui/ops/step.rkt"
          "../edit-tui/ops/projection.rkt"
          "../edit-tui/render/bridge.rkt"
+         "../edit-tui/render/paint.rkt"
          "../edit-tui/core/api.rkt"
          (only-in "../core/api/render.rkt" screen-height screen->string))
 
@@ -54,3 +56,15 @@
   (world->render-frame w3 empty-render-state (list ov)))
 (define row1 (list-ref (string-split (screen->string scr5) "\n" #:trim? #f) 1))
 (check-true (string-contains? row1 "HELLO"))
+
+;; paint ops：冷启动带 clear；无变化时只有 cursor op；resize 触发 cold + clear。
+(define ops1 (frame->paint-ops _r1 _s1 scr1 #:clear? cold1))
+(check-equal? (car ops1) '(clear))
+(define ops2 (frame->paint-ops r2 s2 scr2 #:clear? cold2))
+(check-false (equal? (car ops2) '(clear)))
+(define-values (w4 _unused4) (step caps w2 (list 'resize 50 10)))
+(define-values (_rs6 _r6 _s6 scr6 cold6)
+  (world->render-frame w4 rs3))
+(check-true cold6)
+(define ops3 (frame->paint-ops _r6 _s6 scr6 #:clear? cold6))
+(check-equal? (car ops3) '(clear))

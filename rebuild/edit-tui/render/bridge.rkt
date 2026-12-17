@@ -239,11 +239,18 @@
      (define focus-vid (q-focus-view-id world))
      (define focus-view (and focus-vid (hash-ref (render-state-views state2) focus-vid #f)))
      (define old-cache (render-state-core-cache state2))
-     (define cold? (not old-cache))
+     (define old-screen (and old-cache (br:render-cache-screen old-cache)))
+     (define dims-changed?
+       (and old-screen
+            (or (not (= (br:screen-width old-screen) (rect-w scr-rect)))
+                (not (= (br:screen-height old-screen) (rect-h scr-rect))))))
+     ;; 尺寸变化时重置 core cache：冷路径会产出当前屏的全量可见格，shell 先 clear。
+     (define cold? (or (not old-cache) dims-changed?))
+     (define base-cache (if dims-changed? #f old-cache))
      (define-values (new-cache render selection)
        (br:render-display-patch panels focus-view
                                 (rect-w scr-rect) (rect-h scr-rect)
-                                old-cache))
+                                base-cache))
      (define new-screen (br:render-cache-screen new-cache))
      (define state3 (struct-copy render-state state2 [core-cache new-cache]))
      (values state3 render selection new-screen cold?)]))
