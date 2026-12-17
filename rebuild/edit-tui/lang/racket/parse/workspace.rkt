@@ -22,6 +22,7 @@
          (struct-out workspace)
          workspace-empty
          workspace-set-doc
+         workspace-set-entry
          workspace-set-analysis
          workspace-apply-changes
          workspace-reanalyze-entry
@@ -97,6 +98,11 @@
 ;; workspace-set-doc : ws id path text [#:version v] -> workspace
 ;;
 ;; 安装 worker 已经算好的 analysis；不重新 parse。
+(define (workspace-set-entry ws entry)
+  (workspace (hash-set (workspace-docs ws)
+                       (document-entry-id entry)
+                       entry)))
+
 (define (workspace-set-analysis ws id path text version analysis)
   (workspace
    (hash-set (workspace-docs ws) id

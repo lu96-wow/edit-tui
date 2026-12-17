@@ -78,16 +78,17 @@
   (define caps (make-caps program))
   (define-values (w1 _fx1)
     (resolve-action-effects caps w0 (list (list 'action 'docs/show "foo"))))
-  (define text (q-view-text w1 docs-vid))
+  (define-values (w1s _fx1s) (sync-frame caps w1))
+  (define text (q-view-text w1s docs-vid))
   (check-true (string-contains? text "foo"))
-  (check-equal? (q-view-face-at w1 docs-vid 0 0) 'docs-title)
+  (check-equal? (q-view-face-at w1s docs-vid 0 0) 'docs-title)
   (define lines (string-split text "\n" #:trim? #f))
   (define sep-line
     (for/first ([l (in-list lines)] [i (in-naturals)]
                 #:when (string-prefix? l "── 本地定义 ──"))
       i))
   (check-true (and sep-line #t))
-  (check-equal? (q-view-face-at w1 docs-vid sep-line 0) 'docs-dim))
+  (check-equal? (q-view-face-at w1s docs-vid sep-line 0) 'docs-dim))
 
 ;; ── 4. error severity 大写格式 ────────────────────────────────────
 (let ()

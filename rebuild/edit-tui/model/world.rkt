@@ -26,7 +26,8 @@
          "store.rkt"
          "resource.rkt"
          "session.rkt"
-         "frame.rkt")
+         "frame.rkt"
+         "../lang/racket/parse/codec.rkt")
 
 (provide (struct-out world)
          make-world
@@ -666,7 +667,7 @@
     (frame . ,(and (world-frame w) (frame->sexpr (world-frame w))))
     (session . ,(session->sexpr (world-session w)))
     (plugins . ,(plugins->sexpr (world-plugins w)))
-    (analysis . ,(world-analysis w))
+    (analysis . ,(analysis-slice->alist (world-analysis w)))
     (render-cache . ,(world-render-cache w))))
 
 (define (sexpr->world x)
@@ -680,6 +681,9 @@
    #:frame (and (fld 'frame #f) (sexpr->frame (fld 'frame #f)))
    #:session (or (sexpr->session (fld 'session #f)) (make-session))
    #:plugins (sexpr->plugins (fld 'plugins '(plugins)))
-   #:analysis (let ([v (fld 'analysis (hash 'sources #f 'workspace #f))])
-                (if (hash? v) v (hash 'sources #f 'workspace #f)))
+   #:analysis (let ([v (fld 'analysis #f)])
+                (cond [(and (list? v) (assq 'sources v))
+                       (alist->analysis-slice v)]
+                      [(hash? v) v]
+                      [else (hash 'sources #f 'workspace #f)]))
    #:render-cache (fld 'render-cache #f)))

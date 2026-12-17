@@ -20,7 +20,8 @@
          (prefix-in bval: "../../core/api/value.rkt"))
 
 (provide world-view-screen->point
-         world-view-screen->point/nearest)
+         world-view-screen->point/nearest
+         world-view-point->screen)
 
 (define (build-view world vid)
   (define did (q-view-doc-id world vid))
@@ -86,3 +87,12 @@
            (define-values (l2 c2)
              (bv:view-screen-position->point cv sr col))
            (if l2 (values l2 c2) (values target-line 0))])])]))
+
+(define (world-view-point->screen world vid line col)
+  (define cv (build-view world vid))
+  (cond
+    [(not cv) #f]
+    [else
+     (define-values (r c)
+       (bv:view-point->screen-position cv (bval:point line col)))
+     (and r (cons r c))]))

@@ -16,7 +16,8 @@
          "../model/resource.rkt"
          "../model/session.rkt"
          "../model/world.rkt"
-         "../model/query.rkt")
+         "../model/query.rkt"
+         "../plugins/docs-model.rkt")
 
 (provide world-set-view-content!
          world-set-view-cursor!
@@ -276,13 +277,22 @@
   (define m (q-modal w))
   (define placement (and (pair? m) (eq? (car m) 'placement) "placement"))
   (define flash (q-flash w))
+  (define doc-lock?
+    (let ([raw (world-plugin-state w 'docs)])
+      (define st (and raw (docs-sexpr->state raw)))
+      (and st
+           (docs-state-effective-locked? st
+                                        (eq? (q-focus-pane-kind w) 'editor)
+                                        vid did line col))))
   (string-join
    (filter values
            (list name
                  (and dirty? "*")
                  (format "~a:~a" (and line (add1 line)) (and col (add1 col)))
                  (format "panes:~a" panes)
-                 placement pending-text
+                 placement
+                 (and doc-lock? "doc-lock")
+                 pending-text
                  (and (positive? (string-length flash)) flash)))
    "  "))
 

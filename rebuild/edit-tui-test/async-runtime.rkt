@@ -12,6 +12,8 @@
          "../edit-tui/model/session.rkt"
          "../edit-tui/ops/step.rkt"
          "../edit-tui/plugins/workspace.rkt"
+         "../edit-tui/lang/racket/api.rkt"
+         "../edit-tui/ops/surface.rkt"
          "../edit-tui/host/runtime.rkt"
          "../edit-tui/host/effects.rkt"
          "../edit-tui/core/api.rkt")
@@ -104,16 +106,17 @@
 ;; ── 3. 端到端：async workspace timer -> job -> CAS 安装 ────────────
 (let ()
   (define-values (program w0)
-    (bootstrap #:initial-text "alpha beta"
-               #:initial-name "a.txt"
-               #:initial-path "/tmp/edit-test-workspace.txt"
+    (bootstrap #:initial-text "#lang racket\n(define alpha 1)\n"
+               #:initial-name "a.rkt"
+               #:initial-path "/tmp/edit-test-workspace.rkt"
                #:plugins (list workspace-plugin)
                #:async? #t
                #:screen (rect 0 0 80 24)))
   (define caps (make-caps program))
   (define art (start-runtime program #:job-workers 2 #:io-workers 1))
   (define ach (runtime-event-channel art))
-  (define-values (w1 fx1) (step caps w0 (list 'key (key 'x))))
+  (define-values (w0p _u0) (surface-set-point! caps w0 editor-vid 2 0))
+  (define-values (w1 fx1) (step caps w0p (list 'key (key 'x))))
   (define timer-eff
     (for/first ([e (in-list fx1)]
                 #:when (and (pair? e) (eq? (car e) 'effect)
@@ -135,6 +138,8 @@
   (check-equal? (car jev) 'job-result)
   (define-values (w3 _fx3) (step caps w2 jev))
   (define ws (q-workspace w3))
-  (check-true (and (hash? ws) (hash-has-key? ws editor-doc-id)))
+  (check-true (and (workspace? ws) (workspace-doc ws editor-doc-id) #t))
+  (check-equal? (document-entry-version (workspace-doc ws editor-doc-id))
+                (q-doc-version w3 editor-doc-id))
   (check-equal? (length (session-pending-jobs (world-session w3))) 0)
   (stop-runtime art))

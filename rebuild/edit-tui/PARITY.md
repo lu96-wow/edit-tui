@@ -110,30 +110,30 @@
   关联 derived/bilingual mirror。
 
 ### completion
-- [ ] changes debounce 180ms；timer 先开本地候选，再提交完整 `completion` job。
-- [ ] `C-o` 手动打开补全（focus 必须是 Racket/C editor）。
-- [ ] Racket/C 候选区别：Racket 支持 require/local/workspace 跨 buffer；
+- [x] changes debounce 180ms；timer 先开本地候选，再提交完整 `completion` job。
+- [x] `C-o` 手动打开补全（focus 必须是 Racket/C editor）。
+- [x] Racket/C 候选区别：Racket 支持 require/local/workspace 跨 buffer；
   C 支持 `#include`/libc/本地符号；空 prefix 在 C include 上下文可打开。
-- [ ] 候选包含 prefix 本身；只有存在其他候选才显示 popup。
-- [ ] popup 几何：宽度自适应/截断、上下空间选择、不越界、选中行高亮
+- [x] 候选包含 prefix 本身；只有存在其他候选才显示 popup。
+- [x] popup 几何：宽度自适应/截断、上下空间选择、不越界、选中行高亮
   `completion-selected`、其余 `completion`。
-- [ ] 移动/接受候选时发 `docs/show` action 联动 docs 面板。
-- [ ] `accept` 插入 `completion-insert-text` 结果并进入 suppress-next 防重触发；
+- [x] 移动/接受候选时发 `docs/show` action 联动 docs 面板。
+- [x] `accept` 插入 `completion-insert-text` 结果并进入 suppress-next 防重触发；
   接受后关闭并更新版本/光标校验。
-- [ ] 版本/焦点/光标 anchor 改变时关闭旧菜单；key-owner 仅 menu open 时生效。
+- [x] 版本/焦点/光标 anchor 改变时关闭旧菜单；key-owner 仅 menu open 时生效。
 
 ### docs
-- [ ] `C-x d` 显隐 docs pane；`M-d` / `C-d w` 查询当前标识符。
-- [ ] `C-d f` 查当前最内层括号第一个词并自动锁定；离开括号范围自动解锁。
-- [ ] `C-d left/right` 文档 FIFO 历史导航（不重排）；新查询追加队尾；
+- [x] `C-x d` 显隐 docs pane；`M-d` / `C-d w` 查询当前标识符。
+- [x] `C-d f` 查当前最内层括号第一个词并自动锁定；离开括号范围自动解锁。
+- [x] `C-d left/right` 文档 FIFO 历史导航（不重排）；新查询追加队尾；
   上限 20，超限淘汰队首未锁定项；锁定项不淘汰。
-- [ ] `C-d l` 切换当前文档锁定；状态栏显示 `doc-lock`。
-- [ ] 本地定义优先，保留原始换行/缩进；Racket 需支持 require/only-in/prefix-in/
+- [x] `C-d l` 切换当前文档锁定；状态栏显示 `doc-lock`。
+- [x] 本地定义优先，保留原始换行/缩进；Racket 需支持 require/only-in/prefix-in/
   rename-in 解析；C 本地定义 + libc/man 3/2/3p/7 文档 + 中文 man 优先。
-- [ ] 异步 docs job：按 request-id 匹配、失败保留旧内容、面板隐藏时不提交 job；
+- [x] 异步 docs job：按 request-id 匹配、失败保留旧内容、面板隐藏时不提交 job；
   本地/库文档缺失给诊断文本。
 - [x] docs face：标题/分隔/正文（theme 已有 `docs-title/docs-dim/docs-body`）。
-- [ ] docs 刷新/同步不丢内容、不无谓改 version/cursor；查询失败保留旧条目。
+- [x] docs 刷新/同步不丢内容、不无谓改 version/cursor；查询失败保留旧条目。
 
 ### bilingual
 - [ ] `M-l` 仅对 Racket buffer 打开/聚焦/关闭 pair；mirror 是 derived、无 resource/
@@ -161,15 +161,15 @@
 - [ ] 非目标文档不写 face track，避免清掉面板自己的 face。
 
 ### workspace / language
-- [ ] source snapshot 权威：打开 buffer > disk；未打开/关闭文件语言层按需读盘。
-- [ ] Racket workspace：源码/模块分析、本地定义、require 导出名；同步模式直接
+- [x] source snapshot 权威：打开 buffer > disk；未打开/关闭文件语言层按需读盘。
+- [x] Racket workspace：源码/模块分析、本地定义、require 导出名；同步模式直接
   analysis-edit；async 模式 debounce timer → 增量 analysis job / 全量 analysis job。
-- [ ] job 结果按 job-id + `(doc-id, version)` CAS 安装；旧 job 结果丢弃；
+- [x] job 结果按 job-id + `(doc-id, version)` CAS 安装；旧 job 结果丢弃；
   连续编辑合并到最新版本。
-- [ ] completion / docs 读取 workspace 的跨 buffer 分析结果。
+- [x] completion / docs 读取 workspace 的跨 buffer 分析结果。
 - [x] mode 判定：`.rkt/.rktl/.rktd/.scrbl` → racket；无 path 时 `#lang racket`；
   `.c/.h/.i` 或 C 文本特征 → c；否则 text。
-- [ ] 语言模块不持有模块级可变 cache/delay；需要缓存由 shell/worker 显式持有。
+- [x] 语言模块不持有模块级可变 cache/delay；需要缓存由 shell/worker 显式持有。
 
 ## 4. 持久化 / 会话
 
