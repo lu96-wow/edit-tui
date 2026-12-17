@@ -346,6 +346,9 @@
   (define context (and seed (input-state-context seed)))
   (case kind
     [(find) (find-submit! caps (input-close w) context text)]
+    [(filetree-find)
+     (define base (input-close w))
+     (values base (list (action 'filetree/find-submit (list text context))))]
     [(replace replace-global)
      (define mode (cadr context))
      (define vid (caddr context))

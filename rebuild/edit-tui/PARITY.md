@@ -91,15 +91,15 @@
 ## 3. 文件 / 面板 / 插件
 
 ### filetree
-- [ ] 树根 + 展开/折叠；展开后光标尽量保持原行/子项列；隐藏文件切换。
-- [ ] `C-f s` 递归查找（上限 200，显示 no match / N+ matches / i/n），
-  `Esc` 清除查找，`C-left/C-right` 在匹配项切换并展开/聚焦到对应路径行。
+- [x] 树根 + 展开/折叠；展开后 pending-cursor 定位与列保持；隐藏文件默认隐藏并可切换。
+- [x] `C-f s` 递归查找（上限 200，no match / N+ matches / i/n flash），
+  `Esc` 清除查找，`C-left/C-right` 在匹配项切换并展开祖先目录 / 聚焦目标行。
 - [ ] `C-f n` 新建文件、`C-f C-f n` 新建目录（输入栏，默认当前行父目录）。
 - [ ] `C-f r` 重命名（预填旧名）；`C-f d` 删除（输入栏确认）；目录/根行约束。
-- [ ] 异步 `filetree-scan` 与 `filetree-search` job；pending tag 防过期结果；
-  扫描后 pending-cursor/column 定位。
-- [ ] 外部/操作后刷新，保留 expanded 状态和当前光标位置。
-- [ ] 打开文件走 placement，已打开文件聚焦。
+- [x] 异步 `filetree-scan` 与 `filetree-search` job；tag / job-id 防过期结果；
+  scan 完成后 pending-cursor/column 定位。
+- [x] 刷新（C-r / C-f l）清 scan key 并保留 expanded / 当前行光标。
+- [x] 打开文件走 open-file action / placement。
 
 ### resources
 - [x] buffer 行 + 缩进 view 行；dirty `*`；Enter 聚焦/placement。
