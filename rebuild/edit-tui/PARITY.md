@@ -22,13 +22,13 @@
 - [x] 增量渲染：冷启动 / resize 清屏 + 全量；普通编辑只输出变化 pieces。
 - [x] 壳持有 render cache，丢弃后从 world 重建 screen 必须一致。
 - [x] theme 数据与 tui 样式安装分离。
-- [~] face / overlay attr 翻译：symbol / `face` / `(overlay . face)` 已支持；
-  docs（docs-title/dim/body）与 input（input-prompt/input）已对齐 theme；其它新增 face
-  仍需纳入 theme 检查。
-- [~] overlay 渲染：作为额外 render panel 叠加已支持；completion 弹窗几何细节未迁。
+- [x] face / overlay attr 翻译：symbol / `face` / `(overlay . face)` 已支持；
+  docs（docs-title/dim/body）与 input（input-prompt/input）已对齐 theme；其它插件新增
+  face 已纳入 theme。
+- [x] overlay 渲染：作为额外 render panel 叠加已支持；completion 弹窗几何已迁移。
 - [ ] face 异步计算：原实现有 face worker（最新请求合并、整轨 swap、paint signal）；
   rebuild 目前 face 计算在主线程同步执行，`face-result` 事件已有骨架但无生产者。
-- [ ] completion 弹窗几何：按内容区限制宽度、优先下方/上方、避免越界、行数截断、
+- [x] completion 弹窗几何：按内容区限制宽度、优先下方/上方、避免越界、行数截断、
   宽字符对齐。
 
 ## 2. 编辑 / 输入 / 鼠标 / 布局 / 命令
@@ -106,7 +106,7 @@
 ### resources
 - [x] buffer 行 + 缩进 view 行；dirty `*`；Enter 聚焦/placement。
 - [x] `C-v n` 新建 view、`C-v d` 删除选中 view、`C-f d` 关闭 resource。
-- [ ] dirty resource 关闭需 `close-confirm`（y 保存后关 / n 直接关）；关闭后清理
+- [x] dirty resource 关闭需 `close-confirm`（y 保存后关 / n 直接关）；关闭后清理
   关联 derived/bilingual mirror。
 
 ### completion
@@ -136,18 +136,18 @@
 - [x] docs 刷新/同步不丢内容、不无谓改 version/cursor；查询失败保留旧条目。
 
 ### bilingual
-- [ ] `M-l` 仅对 Racket buffer 打开/聚焦/关闭 pair；mirror 是 derived、无 resource/
+- [x] `M-l` 仅对 Racket buffer 打开/聚焦/关闭 pair；mirror 是 derived、无 resource/
   history；源 buffer 为权威。
-- [ ] 行级 token 翻译词典（默认表 + 动态词典）；动态词条异步
+- [x] 行级 token 翻译词典（默认表 + 动态词典）；动态词条异步
   `bilingual-word-translate` job；冲突检测（static-en/static-cn）；提交后重译相关行。
-- [ ] 源修改：debounce timer + `bilingual-translate` / `bilingual-translate-edit`
+- [x] 源修改：debounce timer + `bilingual-translate` / `bilingual-translate-edit`
   job 增量投影；源/镜像 viewport 行同步（列按光标行长度比例）。
-- [ ] mirror 可编辑（intent policy）：镜像变化反译回 source，走
-  `bilingual-replace-source` action / `editor-replace-lines!`；失败恢复投影。
-- [ ] `C-x t` 手动全量翻译当前 pair。
-- [ ] mirror face 复制/翻译高亮（bilingual-* face）；source 关闭时清理 mirror/pair；
+- [x] mirror 可编辑（intent policy）：镜像变化反译回 source，走
+  `bilingual-replace-source` action / `surface-replace-lines!`；失败恢复投影。
+- [x] `C-x t` 手动全量翻译当前 pair。
+- [x] mirror face 复制/翻译高亮（bilingual-* face）；source 关闭时清理 mirror/pair；
   detached mirror 可重新 attach。
-- [ ] job/timer 结果带版本校验，过期丢弃。
+- [x] job/timer 结果带版本校验，过期丢弃。
 
 ### color / face 插件
 - [x] Racket color：syntax + word-color + bracket depth 在同一 writer 合成；

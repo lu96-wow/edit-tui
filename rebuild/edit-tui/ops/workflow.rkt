@@ -91,6 +91,37 @@
                                                        req (list 'open path*)))))
      (values w1 (list (effect 'fs/read req path*)))]))
 
+(define (cleanup-derived-for-source! caps w src-did)
+  (define derived
+    (for/list ([d (in-list (q-doc-ids w))]
+               #:when (and (eq? (q-doc-role w d) 'derived)
+                           (equal? (q-doc-source w d) src-did)))
+      d))
+  (for/fold ([w w]) ([mdid (in-list derived)])
+    (define l (q-layout w))
+    (define vids (q-view-ids-for-doc w mdid))
+    (define panes
+      (for/list ([vid (in-list vids)]
+                 #:do [(define pid (and l (layout-pane-for-view l vid)))]
+                 #:when pid)
+        pid))
+    (define w1 (for/fold ([x w]) ([vid (in-list vids)])
+                 (world-detach-view! x vid)))
+    (define w2 (world-with-store w1 (store-remove-doc (world-store w1) mdid)))
+    (define w3 w2)
+    (for/fold ([x w3]) ([pid (in-list (remove-duplicates panes))])
+      (define l* (q-layout x))
+      (define pane (and l* (layout-pane l* pid)))
+      (define editors (q-visible-editor-panes x))
+      (cond
+        [(or (not pane) (not (null? (pane-views pane))) (<= (length editors) 1)) x]
+        [else
+         (define-values (l** ok?)
+           (layout-pane-remove l* pid #:config (q-layout-config x)))
+         (if ok?
+             (world-with-frame x (frame-set-layout (world-frame x) l**))
+             x)]))))
+
 (define (close-resource! caps w rid)
   (define r (resources-find-id (world-resources w) rid))
   (cond
@@ -107,9 +138,10 @@
                (memv (placement-view-id w1) vids))
           (world-with-session w1 (session-with-modal (world-session w1) #f))]
          [else w1]))
-     (define st* (store-remove-doc (world-store w2) did))
-     (define rs* (resources-remove (world-resources w2) rid))
-     (define w3 (world-with-resources (world-with-store w2 st*) rs*))
+     (define w2a (cleanup-derived-for-source! caps w2 did))
+     (define st* (store-remove-doc (world-store w2a) did))
+     (define rs* (resources-remove (world-resources w2a) rid))
+     (define w3 (world-with-resources (world-with-store w2a st*) rs*))
      (values (flash w3 (format "closed: ~a" (or (resource-path r) (resource-name r))))
              '())]))
 
