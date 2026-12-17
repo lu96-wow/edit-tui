@@ -80,7 +80,7 @@ racket rebuild/edit-tui/edit.rkt [文件或目录]
   着色/缩进；`plugins/indent.rkt` 使用真实语言层缩进；`plugins/completion.rkt`
   的 Racket/C 候选接入 `lang/*/completion`，`docs` 本地定义接入语言层解析
   （无 `#lang` 片段退回行匹配）。
-- `persist/snapshot.rkt` / `io.rkt`：纯 session 快照/恢复 + 文件读写边界。
+- `persist/snapshot.rkt` / `io.rkt`：durable 子集快照/恢复（layout / areas / resources 相对路径 / user 文本与 view 选区/视口 / id 计数器；不保存 undo 历史、UI 内容、session 瞬时态、插件请求 id），旧 schema 直接拒绝；纯文件读写边界。
 - 模块级隐式缓存已清理：语言层的 man / doc-html / docs / pool / module-index 不再在
   module top 持有可变 cache / delay，需要缓存的调用方自行显式持有。
 

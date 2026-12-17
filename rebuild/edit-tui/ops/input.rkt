@@ -224,7 +224,7 @@
     [(find-next) (find-next! caps w)]
     [(find-prev) (find-prev! caps w)]
     [(replace-open)
-     (values (input-open w 'replace "Replace: " (list 'replace (focus-view-id w) (car args))) '())]
+     (replace-open-prompt! caps w (car args))]
     [(save) (save-command! caps w)]
     [(quit) (request-quit! caps w (car args))]
     [(toggle-errors) (world-toggle-pane! caps w 'errors)]

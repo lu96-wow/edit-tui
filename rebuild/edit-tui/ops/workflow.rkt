@@ -34,6 +34,7 @@
          request-close-resource!
          close-buffer-command!
          save-command!
+         replace-open-prompt!
          request-quit!
          continue-quit!
          handle-io-result!
@@ -279,7 +280,43 @@
     [else (values w '())]))
 
 (define (ident-char? c)
-  (or (char-alphabetic? c) (char-numeric? c) (char=? c #\_) (char=? c #\-)))
+  (or (char-alphabetic? c)
+      (char-numeric? c)
+      (memv c '(#\_ #\- #\? #\! #\* #\+ #\/ #\< #\> #\= #\% #\&))))
+
+(define (replace-mode-label mode)
+  (case mode
+    [(full) "word"]
+    [(substring) "substring"]
+    [else "substring"]))
+
+(define (replace-prompt-label s)
+  (define one-line (string-replace s "\n" "\\n"))
+  (define max-len 24)
+  (if (> (string-length one-line) max-len)
+      (string-append (substring one-line 0 max-len) "...")
+      one-line))
+
+(define (replace-open-prompt! caps w mode)
+  (define vid (q-focus-view-id w))
+  (cond
+    [(or (not vid) (not (eq? (q-focus-pane-kind w) 'editor)))
+     (values (flash w "replace: no focused view") '())]
+    [(not (eq? (q-doc-role w (q-view-doc-id w vid)) 'user))
+     (values (flash w "replace: focus is not a user document") '())]
+    [else
+     (define r (q-view-primary-range w vid))
+     (define src (and r (q-view-range-text w vid r)))
+     (cond
+       [(or (not r) (range-empty? r) (not src) (string=? src ""))
+        (values (flash w "replace: no selection") '())]
+       [else
+        (values (input-open w 'replace-global
+                            (format "Replace ~a ~s with: "
+                                    (replace-mode-label mode)
+                                    (replace-prompt-label src))
+                            (list 'replace-global mode vid src))
+                '())])]))
 
 (define (replace-all-string text src dst mode)
   ;; -> (values text' count)
@@ -309,20 +346,29 @@
   (define context (and seed (input-state-context seed)))
   (case kind
     [(find) (find-submit! caps (input-close w) context text)]
-    [(replace)
-     (define vid (cadr context))
-     (define mode (caddr context))
-     (define r (and vid (q-view-primary-range w vid)))
-     (define src (and r vid (q-view-range-text w vid r)))
+    [(replace replace-global)
+     (define mode (cadr context))
+     (define vid (caddr context))
+     (define src (cadddr context))
      (define whole (and vid (q-view-text w vid)))
      (cond
        [(or (not vid) (not whole) (not src) (string=? src ""))
         (values (flash (input-close w) "replace: no selected source") '())]
+       [(string=? src text)
+        (values (flash (input-close w) "replace: source and target are the same") '())]
        [else
         (define-values (new-text count) (replace-all-string whole src text mode))
-        (define-values (w1 fx)
-          (surface-replace-text! caps (input-close w) vid new-text))
-        (values (flash w1 (format "replaced ~a" count)) fx)])]
+        (cond
+          [(zero? count)
+           (values (flash (input-close w) (format "replace: no match: ~a" src)) '())]
+          [else
+           (define base (input-close w))
+           (define-values (w1 fx)
+             (surface-replace-text! caps base vid new-text))
+           (values (flash w1
+                          (format "replaced ~a occurrence~a"
+                                  count (if (= count 1) "" "s")))
+                   fx)])])]
     [(save-path)
      (define rid (if (and (pair? context) (eq? (car context) 'save))
                      (cadr context)

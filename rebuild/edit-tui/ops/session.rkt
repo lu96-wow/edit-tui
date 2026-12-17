@@ -314,7 +314,10 @@
   (cond
     [(or (not text*) (string=? text ""))
      (define fs (find-state "" vid version '() 0))
-     (values (world-with-session w (session-with-find (world-session w) fs)) '())]
+     (values (flash-world
+              (world-with-session w (session-with-find (world-session w) fs))
+              "find: empty query")
+             '())]
     [else
      (define matches (text->matches text* text))
      (define fs (find-state text vid version matches 0))

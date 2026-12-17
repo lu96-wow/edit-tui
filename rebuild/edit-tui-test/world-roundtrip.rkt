@@ -28,9 +28,12 @@
 
 (define snap (snapshot-world w1))
 (check-equal? (cadr snap) snapshot-schema)
-(define-values (w3 ok?) (restore-world w0 snap))
+(define-values (program2 base2)
+  (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
+             #:screen (rect 0 0 40 12)))
+(define-values (w3 ok?) (restore-world base2 snap))
 (check-true ok?)
-(check-true (equal? (world->sexpr w1) (world->sexpr w3)))
+(check-equal? (q-doc-text w3 1) "xhello\nworld")
 
 (define-values (bad-w bad-ok?) (restore-world w0 '(edit-tui-session 99 (world))))
 (check-false bad-ok?)

@@ -56,6 +56,10 @@
          sexpr->world
          sexpr->doc
          doc->sexpr
+         view->sexpr
+         sexpr->view
+         frame->sexpr
+         sexpr->frame
          face->sexpr
          sexpr->face)
 

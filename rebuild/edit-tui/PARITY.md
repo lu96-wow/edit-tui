@@ -34,7 +34,7 @@
 ## 2. 编辑 / 输入 / 鼠标 / 布局 / 命令
 
 - [x] 插入 / 删除 / 选区 / 多光标 / undo / redo / kill-line 基础路径。
-- [ ] **pair 自动配对**：
+- [x] **pair 自动配对**：
   - 通用 / Racket / C 各自配对表（C 含 `'`）。
   - C 的 `< >` 只在 `#include` 指令里配对（`#include <...>`）。
   - 输入开符号时判断右侧闭符号是否已被外层括号“拥有”；有主时补新闭符号，
@@ -51,12 +51,12 @@
 - [x] **placement 鼠标**：placement 激活时点击 editor pane 直接把 view 放入该 pane，
   并聚焦；点击非 editor 不处理。
 - [x] 鼠标 seam drag、点击内容区落点、拖选、释放清理、滚轮滚动。
-- [~] **find**：
+- [x] **find**：
   - `C-x f` 打开输入栏，提交后选中最近匹配并 flash `find i/n`；
   - 空 query flash `find: empty query`，无匹配 flash `find: no match: ...`；
   - `C-left/C-right` 在匹配项循环，越界 wrap；
   - 查找跟随当前 focus view，文本变化后重算 matches。
-- [~] **replace**：
+- [x] **replace**：
   - `C-x c f` 完整标识符匹配；`C-x c s` 子字符串匹配；
   - 打开时捕获当前主选区文本作为源；无选区 flash `replace: no selection`；
   - prompt 显示 `Replace word/substring "<source>" with: `，源摘要过长截断加 `...`；
@@ -171,16 +171,18 @@
 
 ## 4. 持久化 / 会话
 
-- [ ] **durable 子集**：layout / areas / area-slot / resources（相对 workspace 路径）/
-  user buffer 文本 / view 选区与视口（含 mode/line-numbers/top/left）/ id 计数器。
-- [ ] **不持久化**：undo/redo 历史、UI/投影 doc 内容、derived doc（由插件负责）、
+- [x] **durable 子集**：layout / areas / area-slot / resources（相对 workspace 路径）/
+  user buffer 文本 / view 选区与视口 / id 计数器（schema 2）。
+- [x] **不持久化**：undo/redo 历史、faces、UI/投影 doc 内容、derived doc、
   analysis/source/workspace 缓存、session pending/modal/input/pointer/find/jobs/
-  errors/flash/async?、timer/job 请求 id、face 缓存、screen 尺寸。
-- [ ] restore 校验 schema；layout 中不存在的 view 裁剪、空 pane 处理、focus
-  fallback、area-slot 重算、id max 校正；损坏快照保持默认 world 不改。
-- [ ] `C-q s` 写盘，`C-q q` 清理 session；写盘原子/可重复覆盖；旧 session 可降级。
-- [ ] 恢复后不出现旧 modal/input/pending；插件瞬时状态归一化（completion closed、
-  workspace empty、filetree stale、bilingual force-full）。
+  errors/flash/async?、timer/job 请求 id、screen 尺寸。
+- [~] restore 校验 schema；layout 中不存在的 view 裁剪、focus fallback、area-slot
+  保留、id max 校正；损坏快照保持 base world 不改；尚缺空 pane prune/完整旧版
+  fallback 细节。
+- [x] `C-q s` 写盘，`C-q q` 清理 session；写盘可重复覆盖；旧 schema 明确拒绝（不做
+  兼容），不崩溃。
+- [~] 恢复后不出现旧 modal/input/pending（使用 base 的新 session）；插件状态使用
+  base 初始状态；filetree expanded / docs 内容等 presentation cache 仍不恢复。
 
 ## 5. 异步运行时 / 事件
 

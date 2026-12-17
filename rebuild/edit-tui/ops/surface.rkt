@@ -86,7 +86,7 @@
   (cond
     [(not (q-view w vid)) (values w '())]
     [else
-     (define plan0 (make-edit-plan 'delete vid (current-point w vid) #:count 1))
+     (define plan0 (make-edit-plan kind vid (current-point w vid) #:count 1))
      (define-values (w1 plan1 fx1 allow?)
        (run-before-hooks caps w 'delete plan0))
      (cond
