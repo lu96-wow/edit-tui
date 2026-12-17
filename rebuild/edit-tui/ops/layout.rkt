@@ -15,9 +15,11 @@
          "../model/session.rkt"
          "../model/world.rkt"
          "../model/query.rkt"
-         "area.rkt")
+         "area.rkt"
+         "hook.rkt")
 
-(provide world-split!
+(provide (struct-out layout-context)
+         world-split!
          world-close!
          world-focus!
          world-resize!
@@ -38,6 +40,8 @@
 (define (flash w text)
   (values (world-with-session w (session-with-flash (world-session w) text)) '()))
 
+(struct layout-context (action from-pane to-pane dir result) #:transparent)
+
 (define (set-layout w l)
   (define fr (world-frame w))
   (world-with-frame w (frame-set-layout fr l)))
@@ -48,57 +52,101 @@
   (and l pid (layout-pane l pid)))
 
 (define (world-split! caps w dir)
-  (define l (q-layout w))
-  (define fr (world-frame w))
-  (define from (and l (layout-focus l)))
-  (define p (pane-layout l from))
+  (define l0 (q-layout w))
+  (define from (and l0 (layout-focus l0)))
+  (define p (and from (pane-layout l0 from)))
   (cond
-    [(not l) (flash w "split: no layout")]
+    [(not l0) (flash w "split: no layout")]
     [(not p) (flash w "split: no focused pane")]
     [(not (eq? (pane-kind p) 'editor)) (flash w "split: focus is not editor")]
     [else
-     (define new-pid (frame-next-pane-id fr))
-     (define-values (l* ok?)
-       (layout-split l from dir new-pid #:config (frame-layout-config fr)))
+     (define ctx0 (layout-context 'split from #f dir #f))
+     (define-values (w1 ctx1 fx1 allow?)
+       (run-before-hooks caps w 'layout-split ctx0))
      (cond
-       [(not ok?) (flash w "split failed")]
+       [(not allow?) (values w1 fx1)]
        [else
-        (define l** (layout-set-focus l* new-pid))
-        (define fr* (frame-set-next-pane-id (frame-set-layout fr l**) (add1 new-pid)))
-        (values (world-with-frame w fr*) '())])]))
+        (define l (q-layout w1))
+        (define fr (world-frame w1))
+        (define new-pid (frame-next-pane-id fr))
+        (define-values (l* ok?)
+          (layout-split l from dir new-pid #:config (frame-layout-config fr)))
+        (cond
+          [(not ok?)
+           (define-values (wf fxf) (flash w1 "split failed"))
+           (values wf (append fx1 fxf))]
+          [else
+           (define l** (layout-set-focus l* new-pid))
+           (define fr* (frame-set-next-pane-id (frame-set-layout fr l**) (add1 new-pid)))
+           (define w2 (world-with-frame w1 fr*))
+           (define ctx2
+             (struct-copy layout-context ctx1
+                          [to-pane new-pid] [result l**]))
+           (define-values (w3 fx3)
+             (run-after-hooks caps w2 'layout-split ctx2))
+           (values w3 (append fx1 fx3))])])]))
 
 (define (world-close! caps w)
-  (define l (q-layout w))
-  (define fr (world-frame w))
-  (define from (and l (layout-focus l)))
-  (define p (pane-layout l from))
-  (define editors (or (q-visible-editor-panes w) '()))
+  (define l0 (q-layout w))
+  (define from (and l0 (layout-focus l0)))
+  (define p (and from (pane-layout l0 from)))
+  (define editors0 (or (q-visible-editor-panes w) '()))
   (cond
-    [(not l) (flash w "close: no layout")]
+    [(not l0) (flash w "close: no layout")]
     [(not p) (flash w "close: no focused pane")]
     [(not (eq? (pane-kind p) 'editor)) (flash w "close: focus is not editor")]
     [else
-     (define last? (<= (length editors) 1))
-     (define-values (l* ok?)
-       (if last?
-           (layout-pane-clear-content l from)
-           (layout-pane-remove l from #:config (frame-layout-config fr))))
+     (define ctx0 (layout-context 'close from #f #f #f))
+     (define-values (w1 ctx1 fx1 allow?)
+       (run-before-hooks caps w 'layout-close ctx0))
      (cond
-       [(not ok?) (flash w "close failed")]
-       [else (values (world-with-frame w (frame-set-layout fr l*)) '())])]))
+       [(not allow?) (values w1 fx1)]
+       [else
+        (define l (q-layout w1))
+        (define fr (world-frame w1))
+        (define editors (or (q-visible-editor-panes w1) editors0))
+        (define last? (<= (length editors) 1))
+        (define-values (l* ok?)
+          (if last?
+              (layout-pane-clear-content l from)
+              (layout-pane-remove l from #:config (frame-layout-config fr))))
+        (cond
+          [(not ok?)
+           (define-values (wf fxf) (flash w1 "close failed"))
+           (values wf (append fx1 fxf))]
+          [else
+           (define w2 (world-with-frame w1 (frame-set-layout fr l*)))
+           (define ctx2 (struct-copy layout-context ctx1 [result l*]))
+           (define-values (w3 fx3)
+             (run-after-hooks caps w2 'layout-close ctx2))
+           (values w3 (append fx1 fx3))])])]))
 
 (define (world-focus! caps w dir)
-  (define l (q-layout w))
+  (define l0 (q-layout w))
   (define area (q-screen w))
   (define fr (world-frame w))
-  (define from (and l (layout-focus l)))
+  (define from (and l0 (layout-focus l0)))
   (cond
-    [(or (not l) (not area)) (flash w "focus: no layout / area")]
+    [(or (not l0) (not area)) (flash w "focus: no layout / area")]
     [else
-     (define to (layout-focus-neighbor l area (frame-layout-config fr) from dir))
+     (define to (layout-focus-neighbor l0 area (frame-layout-config fr) from dir))
      (cond
        [(not to) (flash w "no focus neighbor")]
-       [else (values (world-with-frame w (frame-set-layout fr (layout-set-focus l to))) '())])]))
+       [else
+        (define ctx0 (layout-context 'focus from to dir #f))
+        (define-values (w1 ctx1 fx1 allow?)
+          (run-before-hooks caps w 'layout-focus ctx0))
+        (cond
+          [(not allow?) (values w1 fx1)]
+          [else
+           (define l1 (q-layout w1))
+           (define fr1 (world-frame w1))
+           (define l* (layout-set-focus l1 (or (and ctx1 (layout-context-to-pane ctx1)) to)))
+           (define w2 (world-with-frame w1 (frame-set-layout fr1 l*)))
+           (define ctx2 (struct-copy layout-context ctx1 [result l*]))
+           (define-values (w3 fx3)
+             (run-after-hooks caps w2 'layout-focus ctx2))
+           (values w3 (append fx1 fx3))])])]))
 
 (define (world-resize! caps w dir)
   (define l (q-layout w))

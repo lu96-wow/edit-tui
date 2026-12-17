@@ -52,13 +52,27 @@
   (list (program-command-table p scope)
         (host-command-table-for-scope scope)))
 
-(define (editor-tables caps w)
+(define (scope-tables caps scope)
   (define p (caps-program caps))
-  (define mode (q-doc-mode w (q-view-doc-id w (q-focus-view-id w))))
-  (append
-   (if mode (list (program-command-table p mode)) '())
-   (list (program-command-table p 'editor)
-         (host-command-table-for-scope 'editor))))
+  (list (program-command-table p scope)
+        (host-command-table-for-scope scope)))
+
+(define (focus-resource w)
+  (and (eq? (q-focus-pane-kind w) 'editor)
+       (q-resource-for-view w (q-focus-view-id w))))
+
+(define (editor-tables caps w)
+  (define r (focus-resource w))
+  (define stack (and r (resource-command-stack r)))
+  (define scopes
+    (cond
+      [(and (list? stack) (pair? stack) (eq? (car stack) 'command-stack))
+       (cdr stack)]
+      [else
+       (define mode (and r (resource-mode r)))
+       (append (if mode (list mode) '()) (list 'editor))]))
+  (append* (for/list ([scope (in-list scopes)])
+             (scope-tables caps scope))))
 
 (define (normal-tables caps w)
   (define owner (active-key-owner caps w))
@@ -142,8 +156,10 @@
      (define sess (world-session w))
      (define modal (session-modal sess))
      (define sess* (if (and (pair? modal) (eq? (car modal) 'command-mode))
-                       (session-clear-pending
-                        (session-with-modal sess #f))
+                       (session-with-flash
+                        (session-clear-pending
+                         (session-with-modal sess #f))
+                        "mode exited")
                        (session-clear-pending sess)))
      (values (world-with-session w sess*) '())]
     [(and (pair? desc) (eq? (car desc) 'mode-command))
@@ -242,22 +258,28 @@
      (cond
        [(not help-view) (flash w "help: no help document")]
        [else
-        (define-values (w1 fx ok?) (world-focus-view-if-attached! w help-view))
+        (define l0 (q-layout w))
+        (define already-attached? (and l0 (layout-pane-for-view l0 help-view) #t))
         (cond
-          [ok? (values w1 fx)]
+          [already-attached?
+           (define-values (w1 fx ok?) (world-focus-view-if-attached! w help-view))
+           (define-values (wf fxf) (flash w1 "help"))
+           (values wf (append fx fxf))]
           [else
-           ;; 挂到当前 editor pane
-           (define pid (q-focus-pane-id w1))
-           (define l (q-layout w1))
+           (define pid
+             (or (and (eq? (q-focus-pane-kind w) 'editor) (q-focus-pane-id w))
+                 (for/first ([x (in-list (or (q-visible-editor-panes w) '()))]) x)))
            (cond
-             [(or (not pid) (not l)) (values (flash w1 "help: no editor pane") '())]
+             [(or (not pid) (not l0)) (values (flash w "help: no editor pane") '())]
              [else
-              (define-values (l* ok2?) (layout-pane-add-view l pid help-view))
-              (if ok2?
-                  (let* ([l** (layout-set-focus l* pid)]
-                         [w2 (world-with-frame w1 (frame-set-layout (world-frame w1) l**))])
-                    (values w2 '()))
-                  (values (flash w1 "help: attach failed") '()))])])])]
+              (define-values (l* ok2?) (layout-pane-add-view l0 pid help-view))
+              (cond
+                [(not ok2?) (values (flash w "help: attach failed") '())]
+                [else
+                 (define-values (l** _active?) (layout-pane-set-active-view l* pid help-view))
+                 (define l*** (layout-set-focus l** pid))
+                 (define w1 (world-with-frame w (frame-set-layout (world-frame w) l***)))
+                 (flash w1 "help opened")])])])])]
     [(toggle-line-numbers)
      (define vid (focus-view-id w))
      (cond
@@ -274,7 +296,10 @@
                     ([x (in-list (store-view-ids-for-doc (world-store w) did))])
             (let-values ([(s* _) (store-update-view s x set-ln)])
               s*)))
-        (values (world-with-store w st*) '())])]
+        (define-values (wf fxf)
+          (flash (world-with-store w st*)
+                 (if on? "line numbers: on" "line numbers: off")))
+        (values wf fxf)])]
     [(switch-area) (world-switch-area w (car args))]
     [(input-enter) (handle-input-submit! caps w)]
     [(input-cancel)
@@ -291,7 +316,11 @@
     [(placement-cancel) (placement-cancel w)]
     [(placement-focus) (placement-focus w (car args))]
     [(mode-exit)
-     (values (world-with-session w (session-clear-pending (session-with-modal (world-session w) #f)))
+     (values (world-with-session
+              w
+              (session-with-flash
+               (session-clear-pending (session-with-modal (world-session w) #f))
+               "mode exited"))
              '())]
     [else (flash w (format "not a command: ~a" desc))]))
 
@@ -303,7 +332,9 @@
 (define (scope-key caps w)
   (define owner (active-key-owner caps w))
   (define focus (focus-command-scope w))
-  (list owner focus (focus-resource-id w)))
+  (define r (focus-resource w))
+  (list owner focus (focus-resource-id w)
+        (and r (resource-command-stack r))))
 
 (define (dispatch-key caps w tok)
   (define sess0 (session-clear-flash (world-session w)))
@@ -336,7 +367,10 @@
     [else
      (define w2 (world-with-session w1 (session-clear-pending (world-session w1))))
      (define text (key-text tok))
+     (define modal (q-modal w2))
      (cond
+       [(and (pair? modal) (eq? (car modal) 'command-mode))
+        (flash w2 (format "~a mode: C-b exits" (caddr modal)))]
        [(and text (null? pending) (input-active? w2))
         (input-insert w2 text)]
        [(and text (null? pending) (editor-focused? w2) (focus-view-id w2))

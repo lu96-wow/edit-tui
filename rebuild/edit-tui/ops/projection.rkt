@@ -290,6 +290,7 @@
                  (and dirty? "*")
                  (format "~a:~a" (and line (add1 line)) (and col (add1 col)))
                  (format "panes:~a" panes)
+                 (and (q-current-area w) (format "area:~a" (q-current-area w)))
                  placement
                  (and doc-lock? "doc-lock")
                  pending-text

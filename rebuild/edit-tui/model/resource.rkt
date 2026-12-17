@@ -5,7 +5,8 @@
 ;;; view 成员关系唯一事实在 store；这里不存 view 列表。
 
 (require racket/path
-         racket/string)
+         racket/string
+         "mode.rkt")
 
 (provide (struct-out resource)
          (struct-out resources)
@@ -35,7 +36,9 @@
 
 (define (make-resource id doc-id path name mode saved-version
                        #:command-stack [command-stack #f])
-  (resource id doc-id path name mode command-stack saved-version))
+  (resource id doc-id path name mode
+            (or command-stack (and mode (mode-command-stack mode)))
+            saved-version))
 
 (define (resources-add rs r)
   (resources (cons r (resources-items rs))))
@@ -76,7 +79,9 @@
   (resources
    (for/list ([r (in-list (resources-items rs))])
      (if (equal? (resource-id r) id)
-         (struct-copy resource r [path path] [name name] [mode mode])
+         (struct-copy resource r
+                      [path path] [name name] [mode mode]
+                      [command-stack (and mode (mode-command-stack mode))])
          r))))
 
 (define (resources-set-saved-version rs id version)

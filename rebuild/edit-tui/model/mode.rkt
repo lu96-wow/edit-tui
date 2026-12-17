@@ -27,5 +27,8 @@
     [(and (not path) (c-text? text)) 'c]
     [else 'text]))
 
-;; 新的命令系统不把资源 stack 存进 resource；保留占位返回 #f。
-(define (mode-command-stack mode) #f)
+;; resource 级动态键表：按顺序查询这些 scope 的 program / host 表。
+;; 值保持纯 S-expr，可随 resource 序列化；当前 active view 对应 resource 切换时
+;; 自然切换整套键表。
+(define (mode-command-stack mode)
+  (list 'command-stack (or mode 'text) 'editor))

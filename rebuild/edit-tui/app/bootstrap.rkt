@@ -120,9 +120,13 @@
   ;; view scopes：program + errors
   (define scopes
     (hash-set (program-view-scopes program) errors-vid 'errors))
+  (define prebuilt-areas
+    (for/hash ([aid (in-range 10)]
+               #:unless (= aid 1))
+      (values aid (make-empty-editor-area aid (layout-next-split-id l)))))
   (define frame
     (make-frame #:layout l
-                #:areas (hash)
+                #:areas prebuilt-areas
                 #:current-area 1
                 #:area-slot (area-slot-for-editor l 'editor)
                 #:layout-config default-layout-config

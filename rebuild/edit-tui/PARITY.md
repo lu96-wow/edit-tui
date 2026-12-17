@@ -42,8 +42,8 @@
     不能错误复用外层闭括号。
   - 字符串 / 注释里的括号参与 lexer 栈判断时不产生配对/ownership 影响。
   - 光标在空配中间：Backspace 删一对；Delete 在开符号前同样删一对。
-- [ ] **indent**：Enter 后 Racket 复制当前行缩进，C 按 `{` 增加一级；其它 mode
-  普通换行。
+- [x] **indent**：Enter 后 Racket 复制当前行缩进，C 复制前导空白（同旧版实际实现）；
+  其它 mode 普通换行。
 - [x] **输入栏**：
   - prompt prefix 只读且使用 `input-prompt` face；可编辑部分是 `input` face。
   - 键位：Enter/Esc/Backspace/Delete/Left/Right/Home/End/C-a/C-e/C-b/C-f/C-h/C-t/C-g。
@@ -66,18 +66,20 @@
   - 完整匹配边界字符集含 `_ - ? ! * + / < > = % &`。
 - [x] 布局命令：`C-w ←→↑↓` 拆分空 pane、`C-w d` 关闭、`C-x ←→↑↓` 焦点、
   `C-w c` resize mode、`C-b/C-b/Esc` 退出、tab 循环、`M-0..9` area 切换。
-- [ ] layout hook 扩展点：原 layout 操作可被插件 hook 观察/拦截。
-- [~] **命令/scope**：
+- [x] layout hook 扩展点：split / close / focus 支持 validate/transform/derive/observe
+  hook，validate 可否决，after 可观察并更新插件状态 / 产生 effect。
+- [x] **命令/scope**：
   - pending 多键前缀、guard fallthrough、mode command 有；
-  - 原 resource 级 `command-stack` 动态键表（同一 pane 换 active view 后键表变化）
-    需保留；`mode-command-stack` 不能长期是占位。
-  - mode 退出 / 未绑定 flash 文本细节（如 `"mode exited"`、`"resize mode: C-b exits"`）。
-- [~] **多编辑区**：
+  - resource 级 `command-stack` 保存纯 scope 栈，同一 pane 换 active view / resource
+    后键表立即变化；`mode-command-stack` 不再是占位。
+  - mode 内未绑定键不插入文本并 flash `"<mode> mode: C-b exits"`；退出 flash
+    `"mode exited"`。
+- [x] **多编辑区**：
   - area checkout/checkin，chrome pane 在各 area 共享；
   - 切换 area 清 pending / drag / select-drag；
   - view 只能属于一个 area；光标/选区/视口随资源保留；
-  - 原版预建 0..9 空 area，恢复/切换行为需测试对齐。
-- [~] **line numbers**：`C-x n` 切换当前 doc 所有 view 的行号显示，并 flash
+  - 预建 0..9 空 area，恢复/切换行为已对齐并有测试。
+- [x] **line numbers**：`C-x n` 切换当前 doc 所有 view 的行号显示，并 flash
   `"line numbers: on/off"`。
 - [~] **status / errors**：
   - status 含 resource display path、`*` dirty、`line:col`、visible editor pane 数、
@@ -85,9 +87,9 @@
   - errors panel 默认隐藏，`C-e` 切换，`M-E` 清空；
   - [x] error 行格式 `[ERROR] source owner context: message`（severity 大写）；
     插件/hook/job/IO 异常都进错误表且只存字符串；仍缺旧版时间字段与完整 source 格式。
-- [~] **help**：`C-x h` 打开/聚焦只读 `*help*`；内容包含完整键位说明
+- [x] **help**：`C-x h` 打开/聚焦只读 `*help*`；内容包含完整键位说明
   （编辑、查找替换、布局、文件/会话、面板/文档/双语、补全、filetree、资源、输入栏、
-  placement、鼠标）。
+  placement、鼠标）；首次挂载 flash `"help opened"`，再次聚焦 flash `"help"`。
 
 ## 3. 文件 / 面板 / 插件
 
