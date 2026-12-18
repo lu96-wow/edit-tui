@@ -147,7 +147,7 @@
   (define-values (w4 _fx4) (step c w3 (list 'key (key 'enter))))
   (check-not-equal? (q-doc-text w4 editor-doc-id) before))
 
-;;; ════════════════ 3. changes -> 180ms timer -> 自动开本地菜单 + job ════════════════
+;;; ════════════════ 3. changes -> 停顿延迟 timer -> 自动开本地菜单 + job ════════════════
 
 (let ()
   (define-values (p w0)
@@ -164,7 +164,7 @@
   (define-values (w3 fx3) (surface-insert! c w2 editor-vid "x"))
   (define te (find-timer fx3))
   (check-true (and te #t))
-  (check-equal? (list-ref te 3) 180)
+  (check-equal? (list-ref te 3) 600)
   (define tid (list-ref te 2))
   (define-values (w4 _ign166) (surface-set-point! c w3 editor-vid 2 5))
   (define-values (w5 fx5) (step c w4 (list 'timer tid)))
@@ -284,8 +284,12 @@
   (check-true (and docs-job #t))
   (check-equal? (list-ref docs-job 5) (list 'docs "return"))
 
-  ;; 输入继续变化后，旧的 completion job 结果不能把 docs 拉回旧词。
+  ;; 输入继续变化：弹窗立即收起并重新排停顿 timer；旧的 completion job 结果不能把 docs 拉回旧词。
   (define-values (w4 fx4) (surface-insert! c w3 editor-vid "r"))
+  (check-false (completion-state-open? (cstate-of w4)))
+  (define te4 (find-timer fx4))
+  (check-true (and te4 #t))
+  (check-equal? (list-ref te4 3) 600)
   (define-values (w5 fx5)
     (step c w4
           (list 'job-result (list-ref comp-job 2) 'completion

@@ -3,8 +3,8 @@
 ;;; edit-tui/plugins/completion.rkt —— 补全菜单（纯状态 + timer/job/overlay）
 ;;;
 ;;; 流程：
-;;;   changes -> 取消旧 timer，schedule 180ms（接受候选后的下一次变化被 suppress）
-;;;   timer   -> 本地候选同步开菜单 + 提交 completion job
+;;;   changes -> 立即收起弹窗，取消旧 timer，schedule 停顿延迟（接受候选后的下一次变化被 suppress）
+;;;   timer   -> 停顿达到延迟后，本地候选同步开菜单 + 提交 completion job
 ;;;   job     -> 校验 request-id，更新候选 / docs 联动
 ;;;   菜单    -> overlay 显示候选；Up/Down/Tab/Enter/Esc；C-o 手动打开
 ;;;
@@ -228,17 +228,25 @@
              [col (q-view-point-column world vid)])
          (and text line col (c-include-context? text line col)))))
 
+(define completion-delay-ms 600)
+
 (define (clear-popup-fields ps)
   (cs-set-many ps (list (cons 'popup-rect #f)
                         (cons 'inner-width 1)
                         (cons 'scroll-start 0))))
 
-(define (close-state ps)
+;; 只清掉菜单内容 / 显隐 / 请求，不动 timer-id（供输入期间隐藏、保留新排的 timer）。
+(define (hide-state ps)
   (if (not (cstate? ps))
       ps
       (cs-set-many ps (list (cons 'candidates '()) (cons 'index 0) (cons 'open? #f)
-                            (cons 'request-id #f) (cons 'timer-id #f) (cons 'popup-rect #f)
+                            (cons 'request-id #f) (cons 'popup-rect #f)
                             (cons 'inner-width 1) (cons 'scroll-start 0)))))
+
+(define (close-state ps)
+  (if (not (cstate? ps))
+      ps
+      (cs-set (hide-state ps) 'timer-id #f)))
 
 (define (focused-target? world ps)
   (and (cstate? ps)
@@ -349,18 +357,18 @@
        [else
         ;; 文本一变化，旧的 completion job 结果就过期了；清掉 request-id，
         ;; 防止旧 prefix 的候选在稍后返回时把文档面板拉回去。
-        (define ps1
-          (cs-set
-           (if (cs-ref ps 'open?)
-               (cs-set-many ps (list (cons 'target-version version)
-                                     (cons 'anchor-line (q-view-point-line world (cs-ref ps 'target-vid)))
-                                     (cons 'anchor-column (q-view-point-column world (cs-ref ps 'target-vid)))))
-               (cs-set-many ps (list (cons 'target-vid fvid)
-                                     (cons 'target-did did)
-                                     (cons 'target-version version)
-                                     (cons 'anchor-line (q-view-point-line world fvid))
-                                     (cons 'anchor-column (q-view-point-column world fvid)))))
-           'request-id #f))
+        (define base
+          (if (cs-ref ps 'open?)
+              (cs-set-many ps (list (cons 'target-version version)
+                                    (cons 'anchor-line (q-view-point-line world (cs-ref ps 'target-vid)))
+                                    (cons 'anchor-column (q-view-point-column world (cs-ref ps 'target-vid)))))
+              (cs-set-many ps (list (cons 'target-vid fvid)
+                                    (cons 'target-did did)
+                                    (cons 'target-version version)
+                                    (cons 'anchor-line (q-view-point-line world fvid))
+                                    (cons 'anchor-column (q-view-point-column world fvid))))))
+        ;; 用户还在继续输入：先收起当前弹窗（若开着），等停顿达到延迟后再重开。
+        (define ps1 (hide-state base))
         (define binding (doc-binding-of caps world did))
         (define mode (or (and binding (doc-binding-mode binding))
                          (q-doc-mode world did)))
@@ -371,7 +379,7 @@
                    (if old-tid (list (effect 'timer/cancel old-tid)) '()))]
           [else
            (define old-tid (cs-ref ps1 'timer-id))
-           (define-values (w1 fx1 tid) (schedule-timer! world 180))
+           (define-values (w1 fx1 tid) (schedule-timer! world completion-delay-ms))
            (define ps2 (cs-set ps1 'timer-id tid))
            (values w1 ps2
                    (append (if old-tid (list (effect 'timer/cancel old-tid)) '())

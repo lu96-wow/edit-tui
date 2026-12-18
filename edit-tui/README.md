@@ -97,7 +97,7 @@ racket edit-tui/edit.rkt [文件或目录]
 - docs：本地定义优先、require wrapper 解析、C 本地 + libc/man、FIFO 历史 / 锁定 /
   自动锁定 / 异步 job / 状态栏 `doc-lock`；翻译 mirror 通过 `doc-binding`
   按 翻译词 -> 原词 复用源文档查询。
-- completion：180ms debounce、`C-o`、workspace/require 候选、C `#include` 空 prefix、
+- completion：停顿 600ms 后自动弹出（继续输入会立即收起）、`C-o`、workspace/require 候选、C `#include` 空 prefix、
   popup 几何与宽字符截断、docs/show 联动、accept suffix + suppress-next；支持通过
   插件 `doc-binding` 扩展绑定对翻译文档补全（候选按 mirror 词形翻译/过滤）。
 - bilingual：默认翻译表 + 动态词典、源/镜像双向翻译、debounce + translate /

@@ -113,7 +113,7 @@
   关联 derived/bilingual mirror。
 
 ### completion
-- [x] changes debounce 180ms；timer 先开本地候选，再提交完整 `completion` job。
+- [x] changes 立即收起弹窗并 debounce 600ms；停顿后 timer 先开本地候选，再提交完整 `completion` job。
 - [x] `C-o` 手动打开补全（focus 必须是 Racket/C editor）。
 - [x] Racket/C 候选区别：Racket 支持 require/local/workspace 跨 buffer；
   C 支持 `#include`/libc/本地符号；空 prefix 在 C include 上下文可打开。
