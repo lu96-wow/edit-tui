@@ -117,7 +117,46 @@ racket -e '(require html-parsing) (displayln "html ok")'
 
 ## 安装
 
-### 方式一：使用安装脚本（推荐）
+### 方式一：作为 Racket 包安装（推荐）
+
+在仓库根目录执行：
+
+```sh
+raco pkg install --auto --link --name edit-tui "$PWD"
+```
+
+或从 Git 仓库安装：
+
+```sh
+raco pkg install --auto --name edit-tui git+https://github.com/lu96-wow/my-editer.git
+```
+
+`--link` 表示直接链接当前工作区（改代码后无需重装）；不加 `--link` 则复制安装。
+依赖由仓库根目录的 `info.rkt` 自动安装。`edit-tui/info.rkt` 声明了
+`racket-launcher-names` / `racket-launcher-libraries`，`raco setup` 会在
+Racket 用户 bin 目录生成 `edit-tui` 启动器（Linux 通常为
+`~/.local/share/racket/<版本>/bin`）。
+
+把该目录加入 `PATH`（以 Racket 9.3 为例，其他版本请替换版本号）：
+
+```sh
+echo 'export PATH="$HOME/.local/share/racket/9.3/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+然后即可运行：
+
+```sh
+edit-tui [文件或文件夹]
+```
+
+卸载：
+
+```sh
+raco pkg remove edit-tui
+```
+
+### 方式二：使用安装脚本
 
 ```sh
 git clone https://github.com/lu96-wow/my-editer.git
@@ -167,7 +206,7 @@ source ~/.bashrc
 | `--force` | 覆盖非本脚本创建的目录 / 启动器 |
 | `-h`, `--help` | 显示帮助 |
 
-### 方式二：直接从源码运行
+### 方式三：直接从源码运行
 
 先安装依赖：
 
