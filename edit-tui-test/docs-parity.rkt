@@ -3,14 +3,14 @@
 (require rackunit
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/session.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/action.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/layout.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/session.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/action.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/layout.rkt"
          "../edit-tui/plugins/docs.rkt"
          "../edit-tui/plugins/docs-model.rkt"
          "../edit-tui/plugins/docs-bracket.rkt"
@@ -55,7 +55,7 @@
 ;;; ════════════════ 1. 纯 FIFO / 锁定 / 淘汰模型 ════════════════
 
 (let ()
-  (define p0 (empty-docs-state 7 'docs))
+  (define p0 (empty-docs-state 'docs))
   (define p1 (docs-history-add p0 (list "A" "body A")))
   (define p2 (docs-history-add p1 (list "B" "body B")))
   (define p3 (docs-history-add p2 (list "C" "body C")))
@@ -166,7 +166,7 @@
              #:initial-name "test.rkt"
              #:initial-path "/tmp/docs-parity-test.rkt"
              #:plugins (list workspace-plugin
-                             (make-docs-plugin #:view docs-vid #:pane-id 'docs))
+                             (make-docs-plugin #:pane-id 'docs))
              #:screen (rect 0 0 60 20)))
 (define caps (make-caps program))
 (define w-base (resize-step caps w0))
@@ -178,7 +178,7 @@
 (define sC (query-with-result caps sB "C" (doc-lines "C")))
 (check-equal? (docs-names sC) '("A" "B" "C"))
 (check-equal? (docs-state-name (docs-state-of sC)) "C")
-(check-true (string-contains? (q-view-text sC docs-vid) "body C"))
+(check-true (string-contains? (q-view-text sC (q-display-view-id-for sC 'docs 'main)) "body C"))
 
 ;; C-d left 切到 B，队列顺序不变。
 (define-values (s-cd _fxcd) (step caps sC (list 'key (key 'd 'ctrl))))
@@ -219,14 +219,14 @@
 
 ;; 同名同内容重复查询：不重复入队、不重置 docs 光标、不改 docs view 版本。
 (define s-query-e2-start
-  (let-values ([(w1 _fx1) (surface-set-point! caps s-bad docs-vid 1 0)]) w1))
-(define docs-version-before (q-doc-version s-query-e2-start docs-doc-id))
+  (let-values ([(w1 _fx1) (surface-set-point! caps s-bad (q-display-view-id-for s-bad 'docs 'main) 1 0)]) w1))
+(define docs-version-before (q-doc-version s-query-e2-start (q-display-doc-id-for s-query-e2-start 'docs 'main)))
 (define rev-before (docs-state-content-rev (docs-state-of s-query-e2-start)))
 (define sE2 (query-with-result caps s-query-e2-start "E" (doc-lines "E")))
 (check-equal? (docs-names sE2) '("A" "B" "C" "D" "E"))
 (check-equal? (docs-state-content-rev (docs-state-of sE2)) rev-before)
-(check-equal? (q-view-point-line sE2 docs-vid) 1)
-(check-equal? (q-doc-version sE2 docs-doc-id) docs-version-before)
+(check-equal? (q-view-point-line sE2 (q-display-view-id-for sE2 'docs 'main)) 1)
+(check-equal? (q-doc-version sE2 (q-display-doc-id-for sE2 'docs 'main)) docs-version-before)
 
 ;; C-x d 隐藏 docs 后 M-d 不查询、不提交 job。
 (define-values (s-hx _fxhx) (step caps sE2 (list 'key (key 'x 'ctrl))))
@@ -246,7 +246,7 @@
 
 (define-values (s-bp _fx-bp) (surface-set-point! caps s-show editor-vid 2 4))
 ;; 初始状态栏没有 doc-lock。
-(check-false (string-contains? (q-view-text (resize-step caps s-bp) status-vid) "doc-lock"))
+(check-false (string-contains? (q-view-text (resize-step caps s-bp) (q-display-view-id-for (resize-step caps s-bp) 'core 'status)) "doc-lock"))
 (define-values (s-cd2 _fx-cd2) (step caps s-bp (list 'key (key 'd 'ctrl))))
 (define-values (s-f fx-f) (step caps s-cd2 (list 'key (key 'f))))
 (define f-job (find-docs-job fx-f "map"))
@@ -259,19 +259,19 @@
 (define cur-after (docs-current-entry (docs-state-of s-doc)))
 (check-true (docs-entry-locked? cur-after))
 (check-true (and (docs-entry-auto-lock cur-after) #t))
-(check-true (string-contains? (q-view-text s-doc status-vid) "doc-lock"))
+(check-true (string-contains? (q-view-text s-doc (q-display-view-id-for s-doc 'core 'status)) "doc-lock"))
 
 ;; 同括号内移动保持锁定。
 (define-values (s-in _fx-in) (surface-set-point! caps s-doc editor-vid 2 7))
 (define s-in-sync (resize-step caps s-in))
 (check-true (docs-entry-locked? (docs-current-entry (docs-state-of s-in-sync))))
-(check-true (string-contains? (q-view-text s-in-sync status-vid) "doc-lock"))
+(check-true (string-contains? (q-view-text s-in-sync (q-display-view-id-for s-in-sync 'core 'status)) "doc-lock"))
 
 ;; 移出括号范围：自动解锁，状态栏去掉 doc-lock。
 (define-values (s-out0 _fx-out0) (surface-set-point! caps s-in-sync editor-vid 0 0))
 (define s-out (resize-step caps s-out0))
 (check-false (docs-entry-locked? (docs-current-entry (docs-state-of s-out))))
-(check-false (string-contains? (q-view-text s-out status-vid) "doc-lock"))
+(check-false (string-contains? (q-view-text s-out (q-display-view-id-for s-out 'core 'status)) "doc-lock"))
 
 ;;; ════════════════ 5. 同名 in-flight 去重 / job error 不永远 loading ════════════════
 
@@ -280,7 +280,7 @@
     (bootstrap #:initial-text "int main(void) { return 0; }"
                #:initial-name "dup.c"
                #:initial-path "/tmp/docs-parity-dup.c"
-               #:plugins (list (make-docs-plugin #:view docs-vid #:pane-id 'docs))
+               #:plugins (list (make-docs-plugin #:pane-id 'docs))
                #:screen (rect 0 0 60 20)))
   (define cs0 (make-caps ws0))
   (define ws1 (resize-step cs0 xs0))

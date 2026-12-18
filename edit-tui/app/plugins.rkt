@@ -14,8 +14,7 @@
          "../plugins/docs.rkt"
          "../plugins/bilingual.rkt"
          "../plugins/workspace.rkt"
-         "../host/services.rkt"
-         "bootstrap.rkt")
+         "../host/services.rkt")
 
 (provide default-plugins default-services)
 
@@ -23,13 +22,13 @@
   (list pair-plugin
         indent-plugin
         layout-plugin
-        (make-resources-plugin #:view resources-vid)
-        (make-filetree-plugin #:view filetree-vid #:root root)
+        (make-resources-plugin)
+        (make-filetree-plugin #:root root)
         bracket-color-plugin
         racket-color-plugin
         c-color-plugin
-        (make-completion-plugin #:view completion-vid)
-        (make-docs-plugin #:view docs-vid #:pane-id 'docs)
+        (make-completion-plugin)
+        (make-docs-plugin #:pane-id 'docs)
         workspace-plugin
         (make-bilingual-plugin)))
 

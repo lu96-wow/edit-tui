@@ -12,8 +12,7 @@
 (require (except-in racket/list range)
          "../api/value.rkt"
          "../api/query.rkt"
-         "../lang/shared/edit.rkt"
-         "../lang/shared/bracket.rkt"
+         "../api/lang/shared.rkt"
          "../api/state-codec.rkt")
 
 (provide color-state?

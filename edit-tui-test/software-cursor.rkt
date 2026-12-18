@@ -3,9 +3,9 @@
 (require rackunit
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/ops/step.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/ops/step.rkt"
          "../edit-tui/render/bridge.rkt"
          "../edit-tui/render/paint.rkt"
          "../edit-tui/host/render.rkt"

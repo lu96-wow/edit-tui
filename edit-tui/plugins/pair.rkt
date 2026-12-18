@@ -18,11 +18,11 @@
          "../api/value.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
-         (only-in "../lang/racket/base/lex.rkt"
+         (only-in "../api/lang/racket.rkt"
                   tokenize token-kind token-start token-end)
-         (only-in "../lang/c/base/lex.rkt"
+         (only-in "../api/lang/c.rkt"
                   c-tokenize c-token-kind c-token-start c-token-end)
-         (only-in "../lang/shared/bracket.rkt"
+         (only-in "../api/lang/shared.rkt"
                   generic-bracket-stack-after-lines))
 
 (provide pair-plugin)

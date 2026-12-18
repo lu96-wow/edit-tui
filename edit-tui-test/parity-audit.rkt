@@ -21,19 +21,20 @@
          "../edit-tui/api/query.rkt"
          "../edit-tui/api/layout.rkt"
          "../edit-tui/api/session.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/resource.rkt"
-         "../edit-tui/model/frame.rkt"
-         "../edit-tui/model/mode.rkt"
-         "../edit-tui/model/overlay.rkt"
-         "../edit-tui/ops/runtime.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/workflow.rkt"
-         "../edit-tui/ops/session.rkt"
-         "../edit-tui/ops/layout.rkt"
+         (only-in "../edit-tui/core/ops/projection.rkt" world-set-view-cursor!)
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/resource.rkt"
+         "../edit-tui/core/model/frame.rkt"
+         "../edit-tui/core/model/mode.rkt"
+         "../edit-tui/core/model/overlay.rkt"
+         "../edit-tui/core/ops/runtime.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/workflow.rkt"
+         "../edit-tui/core/ops/session.rkt"
+         "../edit-tui/core/ops/layout.rkt"
          "../edit-tui/plugins/filetree.rkt"
          "../edit-tui/plugins/layout.rkt"
          "../edit-tui/plugins/docs.rkt"
@@ -43,7 +44,7 @@
          "../edit-tui/core/layout/api.rkt"
          "../edit-tui/core/layout/config.rkt"
          (only-in "../edit-tui/core/job/api.rkt" service)
-         (only-in "../edit-tui/model/plugin.rkt" make-plugin)
+         (only-in "../edit-tui/core/model/plugin.rkt" make-plugin)
          "../edit-tui/core/pane/api.rkt"
          "../edit-tui/lang/racket/parse/pool.rkt"
          "../edit-tui/host/effects.rkt")
@@ -83,7 +84,7 @@
                #:screen (rect 0 0 80 24)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
-  (define status (q-view-text w1 status-vid))
+  (define status (q-view-text w1 (q-display-view-id-for w1 'core 'status)))
   (check-true (string-contains? status "a.rkt"))
   (check-false (string-contains? status (path->string inside)))
   (delete-directory/files root)
@@ -222,13 +223,13 @@
     (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
                #:workspace-root root
                #:plugins (list (make-filetree-plugin
-                                #:view filetree-vid #:root root
+                                #:root root
                                 #:hidden-entry?
                                 (lambda (p) (string-suffix? (path->string p) ".txt"))))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (run-headless p w0 (list (list 'resize 60 20)) #:max-steps 50))
-  (define text (q-view-text w1 filetree-vid))
+  (define text (q-view-text w1 (q-display-view-id-for w1 'filetree 'main)))
   (check-false (string-contains? text "a.txt"))
   (check-true (string-contains? text "b.rkt"))
   (delete-directory/files root))
@@ -267,7 +268,7 @@
                #:initial-path "/tmp/parity-audit-a.rkt"
                #:initial-resource? #t
                #:plugins (list workspace-plugin
-                               (make-docs-plugin #:view docs-vid #:pane-id 'docs))
+                               (make-docs-plugin #:pane-id 'docs))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -415,7 +416,7 @@
     (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
                #:workspace-root root
                #:plugins (list layout-plugin
-                               (make-filetree-plugin #:view filetree-vid #:root root))
+                               (make-filetree-plugin #:root root))
                #:screen (rect 0 0 60 20)))
   (define caps (make-caps p))
   (define (run w events) (run-headless p w events #:max-steps 300))
@@ -448,7 +449,7 @@
     (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
                #:workspace-root root
                #:plugins (list layout-plugin
-                               (make-filetree-plugin #:view filetree-vid #:root root))
+                               (make-filetree-plugin #:root root))
                #:screen (rect 0 0 60 20)))
   (define caps (make-caps p))
   (define (run w events) (run-headless p w events #:max-steps 400))
@@ -465,14 +466,14 @@
   ;; 聚焦 sidebar 并等待 scan。
   (define w1 (run wf1 (list (list 'key (key 'x 'ctrl))
                             (list 'key (key 'left)))))
-  (define lines (string-split (q-view-text w1 filetree-vid) "\n" #:trim? #f))
+  (define lines (string-split (q-view-text w1 (q-display-view-id-for w1 'filetree 'main)) "\n" #:trim? #f))
   (define dir-line
     (for/first ([l (in-list lines)] [i (in-naturals)]
                 #:when (string=? (string-trim l) "sub"))
       i))
   (check-true (and dir-line #t))
   (define-values (w1p _u3)
-    (world-set-view-cursor! w1 filetree-vid dir-line #:column 0))
+    (world-set-view-cursor! w1 (q-display-view-id-for w1 'filetree 'main) dir-line #:column 0))
   ;; C-f r：预填 sub，改成 sub2。
   (define w2 (run w1p (list (list 'key (key 'f 'ctrl))
                             (list 'key (key 'r)))))

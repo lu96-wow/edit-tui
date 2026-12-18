@@ -4,27 +4,28 @@
 
 (require racket/match
          (prefix-in tui: tui)
-         "../core/api.rkt")
+         "../core/api.rkt"
+         "../core/event.rkt")
 
 (provide tui-event->app)
 
 (define (raw-mouse->app data)
   (match data
     [(list 'press _b x y _m)
-     (list 'mouse 'press (max 0 (sub1 y)) (max 0 (sub1 x)))]
+     (mouse-event 'press (max 0 (sub1 y)) (max 0 (sub1 x)))]
     [(list 'release _b x y _m)
-     (list 'mouse 'release (max 0 (sub1 y)) (max 0 (sub1 x)))]
+     (mouse-event 'release (max 0 (sub1 y)) (max 0 (sub1 x)))]
     [(list 'move _b x y _m)
-     (list 'mouse 'move (max 0 (sub1 y)) (max 0 (sub1 x)))]
+     (mouse-event 'move (max 0 (sub1 y)) (max 0 (sub1 x)))]
     [(list 'scroll _btn dir x y _m)
-     (list 'mouse (if (eq? dir 'up) 'scroll-up 'scroll-down)
-           (max 0 (sub1 y)) (max 0 (sub1 x)))]
+     (mouse-event (if (eq? dir 'up) 'scroll-up 'scroll-down)
+                   (max 0 (sub1 y)) (max 0 (sub1 x)))]
     [_ #f]))
 
 (define (tui-event->app type data _mods)
   (case type
     [(null) #f]
-    [(resize) (list 'resize (cdr data) (car data))] ; data = (rows . cols)
-    [(paste) (list 'paste data)]
+    [(resize) (resize-event (cdr data) (car data))] ; data = (rows . cols)
+    [(paste) (paste-event data)]
     [(mouse) (raw-mouse->app data)]
-    [else (list 'key (raw-key-token type data))]))
+    [else (key-event (raw-key-token type data))]))

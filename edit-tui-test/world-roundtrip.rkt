@@ -2,10 +2,10 @@
 
 (require rackunit
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/ops/step.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/ops/step.rkt"
          "../edit-tui/persist/snapshot.rkt"
          "../edit-tui/core/api.rkt")
 

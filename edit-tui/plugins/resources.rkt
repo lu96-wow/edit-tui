@@ -9,19 +9,21 @@
          "../api/action.rkt"
          "../api/layout.rkt"
          "../api/session.rkt"
-         "../api/doc.rkt"
+         "../api/display.rkt"
          "../api/state-codec.rkt")
 
 (provide make-resources-plugin)
 
-(define (state-make vid rows)
+(define (state-make rows)
   (make-record 'resources-state
                (list (cons 'schema 1)
-                     (cons 'view-id vid)
                      (cons 'rows rows))))
 (define (state? ps) (record? ps 'resources-state))
-(define (state-vid ps) (record-ref ps 'view-id))
 (define (state-rows ps) (record-ref ps 'rows '()))
+
+(define (resources-view-id world)
+  (q-display-view-id-for world 'resources 'main))
+
 
 (define (row-kind row) (list-ref row 0))
 (define (row-rid row) (list-ref row 1))
@@ -53,22 +55,24 @@
   (cond
     [(not (state? ps)) (values world ps '())]
     [else
-     (define rows (resources-rows world))
+     (define-values (world* disp)
+       (display-ensure! world 'resources 'main #:name "*resources*"))
+     (define rows (resources-rows world*))
      (cond
-       [(equal? rows (state-rows ps)) (values world ps '())]
+       [(equal? rows (state-rows ps)) (values world* ps '())]
        [else
-        (define-values (w2 fx2)
-          (world-set-view-content! world (state-vid ps)
-                                   (map row-text rows)
-                                   (map row-face rows)))
-        (values w2 (state-make (state-vid ps) rows) fx2)])]))
+        (define-values (w2 _changed?)
+          (display-write! world* disp (map row-text rows) (map row-face rows)))
+        (values w2 (state-make rows) '())])]))
 
-(define (resources-focused? ps vid world)
-  (eq? (q-focus-view-id world) vid))
+(define (resources-focused? world ps)
+  (define vid (resources-view-id world))
+  (and vid (eq? (q-focus-view-id world) vid)))
 
-(define (current-row world ps vid)
+(define (current-row world ps)
+  (define vid (resources-view-id world))
   (define rows (and (state? ps) (state-rows ps)))
-  (define line (q-view-point-line world vid))
+  (define line (and vid (q-view-point-line world vid)))
   (and rows line (< line (length rows)) (list-ref rows line)))
 
 (define (focus-or-place caps world vid)
@@ -77,8 +81,8 @@
       (values w1 '())
       (values (placement-start w1 vid) '())))
 
-(define (enter-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (enter-command caps world ps)
+  (define row (current-row world ps))
   (cond
     [(not row) (values (flash-world world "resources: no line") ps '())]
     [(eq? (row-kind row) 'view)
@@ -92,29 +96,29 @@
         (values w* ps fx)]
        [else (values (flash-world world "resources: no view") ps '())])]))
 
-(define (new-view-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (new-view-command caps world ps)
+  (define row (current-row world ps))
   (if row
       (values world ps (list (action 'create-view (row-rid row))))
       (values (flash-world world "resources: no line") ps '())))
 
-(define (delete-view-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (delete-view-command caps world ps)
+  (define row (current-row world ps))
   (cond
     [(not row) (values (flash-world world "resources: no line") ps '())]
     [(not (eq? (row-kind row) 'view)) (values (flash-world world "resources: select a view row") ps '())]
     [else (values world ps (list (action 'delete-view (row-vid row))))]))
 
-(define (close-file-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (close-file-command caps world ps)
+  (define row (current-row world ps))
   (if row
       (values world ps (list (action 'close-buffer (row-rid row))))
       (values (flash-world world "resources: no line") ps '())))
 
-(define (make-resources-plugin #:view vid)
+(define (make-resources-plugin)
   (make-plugin
    #:id 'resources
-   #:state (state-make vid '())
+   #:state (state-make '())
    #:theme
    (list
     (list 'resource-document (style (rgb 200 200 200) #f '()))
@@ -132,28 +136,28 @@
     "  C-f d            关闭当前行所属文件（dirty 需确认）"
     "  C-r              刷新提示（列表随编辑自动同步）")
    #:command-scope 'resources
-   #:view-scopes (hash vid 'resources)
+   #:display-scopes (list (list 'main 'resources))
    #:commands
    (keys
     [(key 'enter)
      (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? ps vid world))
-      #:run (lambda (caps world ps) (enter-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (resources-focused? world ps))
+      #:run (lambda (caps world ps) (enter-command caps world ps)))]
     [(key 'r 'ctrl)
      (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? ps vid world))
+      #:when (lambda (caps world ps) (resources-focused? world ps))
       #:run (lambda (caps world ps)
               (values (flash-world world "resources refreshed") ps '())))]
     [(key 'v 'ctrl) (key 'n)
      (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? ps vid world))
-      #:run (lambda (caps world ps) (new-view-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (resources-focused? world ps))
+      #:run (lambda (caps world ps) (new-view-command caps world ps)))]
     [(key 'v 'ctrl) (key 'd)
      (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? ps vid world))
-      #:run (lambda (caps world ps) (delete-view-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (resources-focused? world ps))
+      #:run (lambda (caps world ps) (delete-view-command caps world ps)))]
     [(key 'f 'ctrl) (key 'd)
      (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? ps vid world))
-      #:run (lambda (caps world ps) (close-file-command caps world ps vid)))])
+      #:when (lambda (caps world ps) (resources-focused? world ps))
+      #:run (lambda (caps world ps) (close-file-command caps world ps)))])
    #:sync sync-resources))

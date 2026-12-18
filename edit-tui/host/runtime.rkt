@@ -11,8 +11,8 @@
          racket/file
          racket/match
          "../core/job/api.rkt"
-         "../model/program.rkt"
-         "../model/pure-data.rkt")
+         "../core/model/program.rkt"
+         "../core/model/pure-data.rkt")
 
 (provide (struct-out runtime)
          start-runtime

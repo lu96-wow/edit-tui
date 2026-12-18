@@ -5,14 +5,14 @@
          racket/path
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
          "../edit-tui/plugins/filetree.rkt"
          "../edit-tui/plugins/layout.rkt"
          "../edit-tui/host/services.rkt"
          "../edit-tui/host/effects.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/core/api.rkt")
 
 (define root (make-temporary-directory))
@@ -29,7 +29,7 @@
   (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
              #:workspace-root root
              #:plugins (list layout-plugin
-                             (make-filetree-plugin #:view filetree-vid #:root root))
+                             (make-filetree-plugin #:root root))
              #:services (host-extra-services)
              #:screen (rect 0 0 60 20)))
 (define caps (make-caps program))
@@ -37,7 +37,7 @@
 (define (run w events)
   (run-headless program w events #:max-steps 500))
 
-(define (ft-view-text w) (q-view-text w filetree-vid))
+(define (ft-view-text w) (q-view-text w (q-display-view-id-for w 'filetree 'main)))
 (define (ft-state* w) (world-plugin-state w 'filetree))
 
 ;; 聚焦 sidebar；首次 scan job 走 service 完成。
@@ -61,7 +61,7 @@
   (for/first ([l (in-list lines2)] [i (in-naturals)]
               #:when (string-contains? l "dir"))
     i))
-(define-values (w2p _u1) (surface-set-point! caps w2 filetree-vid dir-line 0))
+(define-values (w2p _u1) (surface-set-point! caps w2 (q-display-view-id-for w2 'filetree 'main) dir-line 0))
 (define w3 (run w2p (list (list 'key (key 'enter)))))
 (check-true (string-contains? (ft-view-text w3) "beta-alpha.txt"))
 
@@ -90,7 +90,7 @@
               #:when (string-contains? l "beta-alpha.txt"))
     i))
 (check-true (and beta-line #t))
-(check-equal? (q-view-point-line w5 filetree-vid) beta-line)
+(check-equal? (q-view-point-line w5 (q-display-view-id-for w5 'filetree 'main)) beta-line)
 
 ;; Esc 清除查找会话。
 (define w6 (run w5 (list (list 'key (key 'escape)))))

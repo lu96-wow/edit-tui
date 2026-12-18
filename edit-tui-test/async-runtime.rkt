@@ -5,15 +5,15 @@
          racket/file
          racket/path
          "../edit-tui/core/job/api.rkt"
-         "../edit-tui/model/program.rkt"
+         "../edit-tui/core/model/program.rkt"
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/session.rkt"
-         "../edit-tui/ops/step.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/session.rkt"
+         "../edit-tui/core/ops/step.rkt"
          "../edit-tui/plugins/workspace.rkt"
          "../edit-tui/lang/racket/api.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/host/runtime.rkt"
          "../edit-tui/host/effects.rkt"
          "../edit-tui/core/api.rkt")

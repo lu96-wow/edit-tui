@@ -22,9 +22,12 @@
          "../api/session.rkt"
          "../api/runtime.rkt"
          "../api/workspace.rkt"
-         "../lang/racket/color/color.rkt"
+         (only-in "../api/lang/racket.rkt"
+                  color-open-lines color-edit*/lines
+                  color-state-syntax-roles color-state-word-roles
+                  color-state-bracket-roles)
 
-         (only-in "../lang/shared/bracket.rkt" generic-bracket-position-at-focus generic-bracket-pair-map/roles)
+         (only-in "../api/lang/shared.rkt" generic-bracket-position-at-focus generic-bracket-pair-map/roles)
          (prefix-in cc: "color-common.rkt"))
 
 (provide racket-color-plugin

@@ -17,15 +17,14 @@
 (require (except-in racket/list range)
          racket/string
          "../api/value.rkt"
+         "../api/lang/source.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
          "../api/runtime.rkt"
-         "../api/doc.rkt"
          "../api/workspace.rkt"
          "../api/session.rkt"
          "../api/state-codec.rkt"
-         "../lang/source/api.rkt"
-         (only-in "../lang/racket/api.rkt"
+         (only-in "../api/lang/racket.rkt"
                   analyze-source
                   module-analysis?
                   line-edit
@@ -36,7 +35,7 @@
                   workspace-apply-changes
                   document-entry-id document-entry-path
                   document-entry-version document-entry-analysis)
-         (only-in "../lang/racket/parse/codec.rkt"
+         (only-in "../api/lang/racket.rkt"
                   document-entry->sexpr sexpr->document-entry
                   module-analysis->sexpr sexpr->module-analysis))
 

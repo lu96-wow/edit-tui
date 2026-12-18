@@ -2,11 +2,11 @@
 
 ;;; api/plugin.rkt —— plugin / hook / command 构造面
 
-(require "../model/plugin.rkt"
-         "../model/overlay.rkt"
-         "../model/program.rkt"
-         "../model/world.rkt"
-         "../ops/hook.rkt")
+(require "../core/model/plugin.rkt"
+         "../core/model/overlay.rkt"
+         "../core/model/program.rkt"
+         "../core/model/world.rkt"
+         "../core/ops/hook.rkt")
 
 (provide plugin-spec? make-plugin
          (struct-out doc-binding)

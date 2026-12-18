@@ -3,13 +3,13 @@
 (require rackunit
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/overlay.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/projection.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/overlay.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/projection.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/render/bridge.rkt"
          "../edit-tui/render/paint.rkt"
          "../edit-tui/core/api.rkt"
@@ -49,7 +49,7 @@
 (check-equal? (screen->string scr3) (screen->string scr4))
 
 ;; overlay 通过额外 panel 叠到屏幕上。
-(define overlay-vid completion-vid)
+(define overlay-vid (q-display-view-id-for w0 'completion 'main))
 (define-values (w3 _unused3) (world-set-view-content! w2 overlay-vid '("HELLO") '(completion-item)))
 (define ov (make-editor-overlay overlay-vid (rect 1 1 5 1)
                                 #:borders '() #:deep 100 #:weight 100))

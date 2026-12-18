@@ -2,11 +2,11 @@
 
 (require rackunit
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/doc.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/doc.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/plugins/pair.rkt"
          "../edit-tui/core/api.rkt")
 

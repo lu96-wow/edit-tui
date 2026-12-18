@@ -4,18 +4,18 @@
          racket/string
          "../edit-tui/app/bootstrap.rkt"
          "../edit-tui/app/plugins.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/resource.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/resource.rkt"
          "../edit-tui/api/plugin.rkt"
          "../edit-tui/api/doc.rkt"
-         "../edit-tui/model/mode.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/workflow.rkt"
-         "../edit-tui/ops/layout.rkt"
-         "../edit-tui/ops/session.rkt"
+         "../edit-tui/core/model/mode.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/workflow.rkt"
+         "../edit-tui/core/ops/layout.rkt"
+         "../edit-tui/core/ops/session.rkt"
          "../edit-tui/plugins/indent.rkt"
          "../edit-tui/plugins/layout.rkt"
          "../edit-tui/core/api.rkt"
@@ -99,10 +99,10 @@
                #:plugins '() #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
-  (check-true (string-contains? (q-view-text w1 status-vid) "area:1"))
+  (check-true (string-contains? (q-view-text w1 (q-display-view-id-for w1 'core 'status)) "area:1"))
   (define-values (w2 _fx2) (step c w1 (list 'key (key (string->symbol "2") 'alt))))
   (check-equal? (q-current-area w2) 2)
-  (check-true (string-contains? (q-view-text w2 status-vid) "area:2")))
+  (check-true (string-contains? (q-view-text w2 (q-display-view-id-for w2 'core 'status)) "area:2")))
 
 ;;; ════════════════ 4. help：完整内容 / 只读 / 聚焦 / flash ════════════════
 

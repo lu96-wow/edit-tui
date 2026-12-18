@@ -18,10 +18,9 @@
          "../api/layout.rkt"
          "../api/runtime.rkt"
          "../api/edit.rkt"
-         "../api/doc.rkt"
+         "../api/display.rkt"
          "../api/session.rkt"
-         "../model/coords.rkt"
-         (only-in "../lang/racket/api.rkt"
+         (only-in "../api/lang/racket.rkt"
                   completion-prefix completion-at completion-insert-text
                   completion-filter completion-rank
                   completion-local-pool completion-pool
@@ -29,7 +28,7 @@
                   workspace-doc)
          "../api/state-codec.rkt"
          "completion-display.rkt"
-         (only-in "../lang/c/api.rkt"
+         (only-in "../api/lang/c.rkt"
                   c-completion-prefix c-completion-at c-include-context?
                   c-completion-pool c-completion-filter c-completion-rank))
 
@@ -44,13 +43,12 @@
          completion-state-popup-rect
          completion-service)
 
-;; state = 命名记录 (completion-state (schema . 1) (view-id . ...) ...)
+;; state = 命名记录 (completion-state (schema . 1) (target-vid . ...) ...)
 ;; popup-rect = #f | (x y w h)  （纯数据）
-(define (cstate vid tv td ver prefix cands idx open? req tid al ac suppress
+(define (cstate tv td ver prefix cands idx open? req tid al ac suppress
                 popup inner scroll-start)
   (make-record 'completion-state
                (list (cons 'schema 1)
-                     (cons 'view-id vid)
                      (cons 'target-vid tv)
                      (cons 'target-did td)
                      (cons 'target-version ver)
@@ -80,8 +78,14 @@
 (define (completion-state-suppress-next? ps) (and (cstate? ps) (cs-ref ps 'suppress-next?)))
 (define (completion-state-popup-rect ps) (and (cstate? ps) (cs-ref ps 'popup-rect)))
 
-(define (empty-cstate vid)
-  (cstate vid #f #f #f "" '() 0 #f #f #f 0 0 #f #f 1 0))
+(define (completion-view-id world)
+  (q-display-view-id-for world 'completion 'main))
+
+(define (completion-display-id world)
+  (q-display-id-for world 'completion 'main))
+
+(define (empty-cstate)
+  (cstate #f #f #f "" '() 0 #f #f #f 0 0 #f #f 1 0))
 
 (define (rect->data r) (and r (list (rect-x r) (rect-y r) (rect-w r) (rect-h r))))
 (define (data->rect x)
@@ -289,7 +293,7 @@
               (compute-candidates world (list did version line col #t))))
         (define open? (has-other-candidates? local prefix))
         (define c1
-          (cs-set-many (empty-cstate (cs-ref ps 'view-id))
+          (cs-set-many (empty-cstate)
                        (list (cons 'target-vid vid)
                              (cons 'target-did did)
                              (cons 'target-version version)
@@ -438,64 +442,68 @@
 (define (sync-completion caps world ps)
   (cond
     [(not (cstate? ps)) (values world ps '())]
-    [(not (cs-ref ps 'open?))
-     (define ps* (if (cs-ref ps 'popup-rect) (clear-popup-fields ps) ps))
-     (define-values (w1 _fx1)
-       (world-set-view-content! world (cs-ref ps 'view-id) '("") (list #f)))
-     (values w1 ps* '())]
     [else
-     (define vid (cs-ref ps 'target-vid))
-     (define did (cs-ref ps 'target-did))
-     (define version (and did (q-doc-content-version world did)))
-     (define line (and vid (q-view-point-line world vid)))
-     (define col (and vid (q-view-point-column world vid)))
-     (define fvid (q-focus-view-id world))
+     (define-values (world* disp)
+       (display-ensure! world 'completion 'main #:name "*completion*"))
      (cond
-       [(or (not vid) (not version) (not line) (not col))
-        (values world (close-state ps) '())]
-       [(not (equal? version (cs-ref ps 'target-version)))
-        (values world (close-state ps) '())]
-       [(or (not (equal? line (cs-ref ps 'anchor-line)))
-            (not (equal? col (cs-ref ps 'anchor-column))))
-        (values world (close-state ps) '())]
-       [(and fvid (not (equal? fvid vid)))
-        (values world (close-state ps) '())]
+       [(not (cs-ref ps 'open?))
+        (define ps* (if (cs-ref ps 'popup-rect) (clear-popup-fields ps) ps))
+        (define-values (w1 _changed?)
+          (display-write! world* disp '("") (list #f)))
+        (values w1 ps* '())]
        [else
-        (define cands (cs-ref ps 'candidates))
+        (define vid (cs-ref ps 'target-vid))
+        (define did (cs-ref ps 'target-did))
+        (define version (and did (q-doc-content-version world* did)))
+        (define line (and vid (q-view-point-line world* vid)))
+        (define col (and vid (q-view-point-column world* vid)))
+        (define fvid (q-focus-view-id world*))
         (cond
-          [(null? cands) (values world (close-state ps) '())]
+          [(or (not vid) (not version) (not line) (not col))
+           (values world* (close-state ps) '())]
+          [(not (equal? version (cs-ref ps 'target-version)))
+           (values world* (close-state ps) '())]
+          [(or (not (equal? line (cs-ref ps 'anchor-line)))
+               (not (equal? col (cs-ref ps 'anchor-column))))
+           (values world* (close-state ps) '())]
+          [(and fvid (not (equal? fvid vid)))
+           (values world* (close-state ps) '())]
           [else
-           (define idx (min (cs-ref ps 'index) (sub1 (length cands))))
-           (define content (q-content-rect world))
-           (define pos
-             (and content vid
-                  (world-view-point->screen world vid
-                                            (cs-ref ps 'anchor-line)
-                                            (cs-ref ps 'anchor-column))))
-           (define layout
-             (layout-popup cands idx content pos (cs-ref ps 'scroll-start 0)))
+           (define cands (cs-ref ps 'candidates))
            (cond
-             [(not layout)
-              (values world (clear-popup-fields ps) '())]
+             [(null? cands) (values world* (close-state ps) '())]
              [else
-              (define ps*
-                (cs-set-many ps
-                             (list (cons 'index idx)
-                                   (cons 'popup-rect
-                                         (rect->data (popup-layout-rect layout)))
-                                   (cons 'inner-width (popup-layout-inner-width layout))
-                                   (cons 'scroll-start (popup-layout-scroll-start layout)))))
-              (define-values (w1 _fx1)
-                (world-set-view-content! world
-                                         (cs-ref ps 'view-id)
-                                         (popup-layout-lines layout)
-                                         (popup-layout-faces layout)))
-              (define-values (w2 _fx2)
-                (world-set-view-cursor! w1
-                                        (cs-ref ps 'view-id)
+              (define idx (min (cs-ref ps 'index) (sub1 (length cands))))
+              (define content (q-content-rect world*))
+              (define pos
+                (and content vid
+                     (world-view-point->screen world* vid
+                                               (cs-ref ps 'anchor-line)
+                                               (cs-ref ps 'anchor-column))))
+              (define layout
+                (layout-popup cands idx content pos (cs-ref ps 'scroll-start 0)))
+              (cond
+                [(not layout)
+                 (values world* (clear-popup-fields ps) '())]
+                [else
+                 (define ps*
+                   (cs-set-many ps
+                                (list (cons 'index idx)
+                                      (cons 'popup-rect
+                                            (rect->data (popup-layout-rect layout)))
+                                      (cons 'inner-width (popup-layout-inner-width layout))
+                                      (cons 'scroll-start (popup-layout-scroll-start layout)))))
+                 (define-values (w1 _changed?)
+                   (display-write! world*
+                                   disp
+                                   (popup-layout-lines layout)
+                                   (popup-layout-faces layout)))
+                 (define-values (w2 _ok?)
+                   (display-set-cursor! w1
+                                        disp
                                         (popup-layout-cursor-row layout)
                                         #:column 0))
-              (values w2 ps* '())])])])]))
+                 (values w2 ps* '())])])])])]))
 
 ;;; ════════════════ 命令 ════════════════
 
@@ -538,13 +546,15 @@
         (values w1 ps* fx1)])]))
 
 (define (manual-open-command caps world ps)
-  (define target (current-target caps world))
+  (define-values (world* _disp)
+    (display-ensure! world 'completion 'main #:name "*completion*"))
+  (define target (current-target caps world*))
   (cond
     [(not target)
-     (values (flash-world world "completion: focus is not Racket/C editor") ps '())]
+     (values (flash-world world* "completion: focus is not Racket/C editor") ps '())]
     [else
      (define-values (vid did mode _binding) (apply values target))
-     (open-completion! caps world ps vid did mode)]))
+     (open-completion! caps world* ps vid did mode)]))
 
 ;;; ════════════════ overlay / plugin ════════════════
 
@@ -554,10 +564,12 @@
     [else
      (define r (data->rect (cs-ref ps 'popup-rect)))
      (define target-vid (cs-ref ps 'target-vid))
+     (define pvid (completion-view-id world))
      (cond
-       [(or (not r) (not (equal? (q-focus-view-id world) target-vid))) '()]
+       [(or (not r) (not pvid)
+            (not (equal? (q-focus-view-id world) target-vid))) '()]
        [else
-        (list (make-editor-overlay (cs-ref ps 'view-id) r
+        (list (make-editor-overlay pvid r
                                    #:anchor-view-id target-vid
                                    #:face 'float-border
                                    #:deep 100
@@ -566,7 +578,7 @@
 (define (guarded-open world ps)
   (focused-target? world ps))
 
-(define (make-completion-plugin #:view vid)
+(define (make-completion-plugin)
   ;; worker / shell 显式持有的候选缓存（module-paths / module-exports）。
   (define service-cache (make-hash))
   (define service-lock (make-semaphore 1))
@@ -607,7 +619,7 @@
        [(key 'g 'ctrl) (guarded-command close-command)]))))
   (make-plugin
    #:id 'completion
-   #:state (empty-cstate vid)
+   #:state (empty-cstate)
    #:theme
    (list
     (list 'completion (style (rgb 200 200 200) #f '()))

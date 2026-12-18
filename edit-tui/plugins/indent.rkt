@@ -6,8 +6,8 @@
          "../api/value.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
-         (only-in "../lang/racket/base/indent.rkt" racket-indent-for-newline)
-         (only-in "../lang/c/base/indent.rkt" c-indent-for-newline))
+         (only-in "../api/lang/racket.rkt" racket-indent-for-newline)
+         (only-in "../api/lang/c.rkt" c-indent-for-newline))
 
 (provide indent-plugin)
 

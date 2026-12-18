@@ -19,12 +19,12 @@
          "../core/api.rkt"
          "../core/layout/api.rkt"
          "../core/pane/api.rkt"
-         "../model/doc.rkt"
-         "../model/view.rkt"
-         "../model/store.rkt"
-         "../model/resource.rkt"
-         "../model/frame.rkt"
-         "../model/world.rkt")
+         "../core/model/doc.rkt"
+         "../core/model/view.rkt"
+         "../core/model/store.rkt"
+         "../core/model/resource.rkt"
+         "../core/model/frame.rkt"
+         "../core/model/world.rkt")
 
 (provide snapshot-world
          restore-world

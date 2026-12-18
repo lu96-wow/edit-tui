@@ -2,11 +2,11 @@
 
 (require rackunit
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/plugins/racket-color.rkt"
          "../edit-tui/plugins/c-color.rkt"
          "../edit-tui/plugins/bracket-color.rkt"

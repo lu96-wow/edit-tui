@@ -5,15 +5,15 @@
          racket/path
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/session.rkt"
-         "../edit-tui/model/program.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/session.rkt"
+         "../edit-tui/core/model/program.rkt"
          "../edit-tui/plugins/filetree.rkt"
          "../edit-tui/plugins/layout.rkt"
          "../edit-tui/host/services.rkt"
          "../edit-tui/host/effects.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/core/api.rkt")
 
 (define root (make-temporary-directory))
@@ -24,14 +24,14 @@
   (bootstrap #:initial-text "" #:initial-name "" #:initial-resource? #f
              #:workspace-root root
              #:plugins (list layout-plugin
-                             (make-filetree-plugin #:view filetree-vid #:root root))
+                             (make-filetree-plugin #:root root))
              #:services (host-extra-services)
              #:screen (rect 0 0 60 20)))
 (define caps (make-caps program))
 (define (run w events) (run-headless program w events #:max-steps 800))
 (define (type-text w s)
   (run w (for/list ([c (in-string s)]) (list 'key (key c)))))
-(define (ft-text w) (q-view-text w filetree-vid))
+(define (ft-text w) (q-view-text w (q-display-view-id-for w 'filetree 'main)))
 
 (define w1
   (run w0 (list (list 'key (key 'x 'ctrl))
@@ -77,7 +77,7 @@
   (for/first ([l (in-list lines)] [i (in-naturals)]
               #:when (string-contains? l "old.txt"))
     i))
-(define-values (w11p _u1) (surface-set-point! caps w11 filetree-vid old-line 0))
+(define-values (w11p _u1) (surface-set-point! caps w11 (q-display-view-id-for w11 'filetree 'main) old-line 0))
 (define w12 (run w11p (list (list 'key (key 'f 'ctrl)) (list 'key (key 'r)))))
 (check-equal? (input-state-kind (q-input-seed w12)) 'filetree-rename)
 (check-equal? (input-state-text (q-input-seed w12)) "old.txt")
@@ -96,7 +96,7 @@
   (for/first ([l (in-list lines2)] [i (in-naturals)]
               #:when (string-contains? l "new.txt"))
     i))
-(define-values (w15p _u2) (surface-set-point! caps w15 filetree-vid new-line 0))
+(define-values (w15p _u2) (surface-set-point! caps w15 (q-display-view-id-for w15 'filetree 'main) new-line 0))
 (define w16 (run w15p (list (list 'key (key 'f 'ctrl)) (list 'key (key 'd)))))
 (check-equal? (input-state-kind (q-input-seed w16)) 'filetree-delete-confirm)
 (define w17 (type-text w16 "n"))

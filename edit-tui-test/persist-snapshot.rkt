@@ -4,18 +4,18 @@
          racket/file
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/doc.rkt"
-         "../edit-tui/model/view.rkt"
-         "../edit-tui/model/resource.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/ops/step.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/doc.rkt"
+         "../edit-tui/core/model/view.rkt"
+         "../edit-tui/core/model/resource.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/ops/step.rkt"
          "../edit-tui/api/layout.rkt"
          "../edit-tui/core/layout/api.rkt"
-         "../edit-tui/model/frame.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/session.rkt"
+         "../edit-tui/core/model/frame.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/session.rkt"
          "../edit-tui/persist/snapshot.rkt"
          "../edit-tui/core/api.rkt")
 
@@ -67,8 +67,8 @@
 (check-equal? (q-view-point restored editor-vid) (point 0 2))
 (check-equal? (rect-w (q-screen restored)) 100)
 ;; base 的 UI/系统文档仍在。
-(check-true (and (q-doc restored status-doc-id) #t))
-(check-true (and (q-doc restored help-doc-id) #t))
+(check-true (and (q-doc restored (q-display-doc-id-for restored 'core 'status)) #t))
+(check-true (and (q-doc restored (q-display-doc-id-for restored 'core 'help)) #t))
 ;; resource 恢复：path 按当前 root 解析，dirty 标记保留。
 (define r (q-resource-for-doc restored editor-doc-id))
 (check-true (and r #t))

@@ -3,13 +3,13 @@
 (require rackunit
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/overlay.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/runtime.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/overlay.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/runtime.rkt"
          "../edit-tui/plugins/completion.rkt"
          "../edit-tui/plugins/docs.rkt"
          "../edit-tui/plugins/docs-model.rkt"
@@ -59,8 +59,8 @@
              #:initial-name "test.rkt"
              #:initial-path "/tmp/completion-parity.rkt"
              #:plugins (list workspace-plugin
-                             (make-docs-plugin #:view docs-vid #:pane-id 'docs)
-                             (make-completion-plugin #:view completion-vid))
+                             (make-docs-plugin #:pane-id 'docs)
+                             (make-completion-plugin))
              #:screen (rect 0 0 60 20)))
 (define caps (make-caps program))
 (define w-sync (resize-step caps w0))
@@ -99,7 +99,7 @@
 (check-equal? (completion-state-candidates cs-res) '("main" "main-extra" "map"))
 (check-equal? (completion-state-index cs-res) 0)
 (check-true (completion-state-open? cs-res))
-(check-true (string-contains? (q-view-text w-res docs-vid) "main"))
+(check-true (string-contains? (q-view-text w-res (q-display-view-id-for w-res 'docs 'main)) "main"))
 
 ;; Down 移动选中项 -> docs 跟着变。
 (define-values (w-down _fx-down) (step caps w-res (list 'key (key 'down))))
@@ -133,7 +133,7 @@
     (bootstrap #:initial-text t #:initial-name "only.rkt"
                #:initial-path "/tmp/completion-only.rkt"
                #:plugins (list workspace-plugin
-                               (make-completion-plugin #:view completion-vid))
+                               (make-completion-plugin))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -154,8 +154,8 @@
     (bootstrap #:initial-text text #:initial-name "auto.rkt"
                #:initial-path "/tmp/completion-auto.rkt"
                #:plugins (list workspace-plugin
-                               (make-docs-plugin #:view docs-vid #:pane-id 'docs)
-                               (make-completion-plugin #:view completion-vid))
+                               (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -181,7 +181,7 @@
     (bootstrap #:initial-text "#include <\n"
                #:initial-name "demo.c"
                #:initial-path "/tmp/completion-demo.c"
-               #:plugins (list (make-completion-plugin #:view completion-vid))
+               #:plugins (list (make-completion-plugin))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -198,7 +198,7 @@
     (bootstrap #:initial-text text #:initial-name "geom.rkt"
                #:initial-path "/tmp/completion-geom.rkt"
                #:plugins (list workspace-plugin
-                               (make-completion-plugin #:view completion-vid))
+                               (make-completion-plugin))
                #:screen (rect 0 0 50 12)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -226,7 +226,7 @@
   (check-true (> inner-h 0))
   (check-true (< inner-h (length many)))
   (define w4-sync (resize-step c w4))
-  (define first-lines (q-doc-lines w4-sync completion-doc-id))
+  (define first-lines (q-doc-lines w4-sync (q-display-doc-id-for w4-sync 'completion 'main)))
   (check-equal? (length first-lines) inner-h)
   (define w-run
     (for/fold ([w w4-sync]) ([k (in-range 1 (+ inner-h 3))])
@@ -235,21 +235,21 @@
       (define cs* (cstate-of w*))
       (define idx (completion-state-index cs*))
       (check-equal? idx k)
-      (define lines (q-doc-lines w* completion-doc-id))
-      (define cursor-row (q-view-point-line w* completion-doc-id))
+      (define lines (q-doc-lines w* (q-display-doc-id-for w* 'completion 'main)))
+      (define cursor-row (q-view-point-line w* (q-display-view-id-for w* 'completion 'main)))
       (check-equal? (length lines) inner-h)
       (check-true (and (>= cursor-row 0) (< cursor-row inner-h)))
       (check-equal? (string-trim (list-ref lines cursor-row))
                     (list-ref many idx))
-      (check-equal? (q-view-face-at w* completion-doc-id cursor-row 0)
+      (check-equal? (q-view-face-at w* (q-display-view-id-for w* 'completion 'main) cursor-row 0)
                     'completion-selected)
       w*))
   ;; 再从底部回退一步，窗口保持选中项可见。
   (define-values (w-up1 _fx-up1)
     (step c w-run (list 'key (key 'up))))
   (define cs-up (cstate-of w-up1))
-  (define lines-up (q-doc-lines w-up1 completion-doc-id))
-  (define cursor-up (q-view-point-line w-up1 completion-doc-id))
+  (define lines-up (q-doc-lines w-up1 (q-display-doc-id-for w-up1 'completion 'main)))
+  (define cursor-up (q-view-point-line w-up1 (q-display-view-id-for w-up1 'completion 'main)))
   (check-equal? (string-trim (list-ref lines-up cursor-up))
                 (list-ref many (completion-state-index cs-up)))
 
@@ -266,8 +266,8 @@
     (bootstrap #:initial-text "retu"
                #:initial-name "demo.c"
                #:initial-path "/tmp/completion-demo.c"
-               #:plugins (list (make-docs-plugin #:view docs-vid #:pane-id 'docs)
-                               (make-completion-plugin #:view completion-vid))
+               #:plugins (list (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -305,8 +305,8 @@
     (bootstrap #:initial-text "return"
                #:initial-name "demo2.c"
                #:initial-path "/tmp/completion-demo2.c"
-               #:plugins (list (make-docs-plugin #:view docs-vid #:pane-id 'docs)
-                               (make-completion-plugin #:view completion-vid))
+               #:plugins (list (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))

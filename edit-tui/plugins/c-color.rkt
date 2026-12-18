@@ -14,8 +14,9 @@
          "../api/session.rkt"
          "../api/runtime.rkt"
          "../api/workspace.rkt"
-         "../lang/c/color/color.rkt"
-         (only-in "../lang/shared/bracket.rkt"
+         (only-in "../api/lang/c.rkt"
+                  c-color-open-lines c-color-edit*/lines c-color-syntax-roles)
+         (only-in "../api/lang/shared.rkt"
                   generic-bracket-open-lines
                   generic-bracket-edit*/lines
                   generic-bracket-state-bracket-roles

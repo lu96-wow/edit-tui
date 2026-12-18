@@ -4,7 +4,7 @@
 
 (require racket/string
          "../api/query.rkt"
-         (only-in "../lang/racket/api.rkt"
+         (only-in "../api/lang/racket.rkt"
                   make-completion-context
                   completion-local-pool completion-required-pool
                   workspace-doc

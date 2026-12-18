@@ -16,13 +16,13 @@
          "../core/layout/api.rkt"
          "../core/pane/api.rkt"
          "../core/projection/api.rkt"
-         "../model/query.rkt"
-         "../model/world.rkt"
-         "../model/doc.rkt"
-         "../model/view.rkt"
-         "../model/frame.rkt"
-         (only-in "../../core/text/base/track.rkt" track-ref track-length)
-         (only-in "../model/overlay.rkt" editor-overlay-view-id editor-overlay-rect
+         "../core/model/query.rkt"
+         "../core/model/world.rkt"
+         "../core/model/doc.rkt"
+         "../core/model/view.rkt"
+         "../core/model/frame.rkt"
+         (only-in "../../core/api/track.rkt" track-ref track-length)
+         (only-in "../core/model/overlay.rkt" editor-overlay-view-id editor-overlay-rect
                   editor-overlay-borders editor-overlay-face editor-overlay-weight
                   editor-overlay-deep)
          (prefix-in bc: "../../core/api/buffer.rkt")

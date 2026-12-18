@@ -33,7 +33,7 @@
 
 - `ops/runtime.rkt` / `ops/workflow.rkt` / 插件 handler：只修改账本、pending-ops、
   插件状态并返回 effect；不调用线程 / 文件 / 时间。
-- `ops/step.rkt`：`(program, world, event) -> (world', effects)`；同一套 step 同时服务
+- `core/ops/step.rkt`：`(program, world, event) -> (world', effects)`；同一套 step 同时服务
   交互 shell 与 headless 测试。
 - job ledger / pending-ops / timer-id 都在 world.session 中，可序列化、可回放。
 

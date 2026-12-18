@@ -13,7 +13,7 @@
          "../api/session.rkt"
          "../api/runtime.rkt"
          "../api/workspace.rkt"
-         (only-in "../lang/shared/bracket.rkt"
+         (only-in "../api/lang/shared.rkt"
                   generic-bracket-open-lines
                   generic-bracket-edit*/lines
                   generic-bracket-state-bracket-roles

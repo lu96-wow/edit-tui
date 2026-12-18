@@ -22,14 +22,14 @@
          "../api/doc.rkt"
          "../api/session.rkt"
          "bilingual-words.rkt"
-         (rename-in "../lang/racket/bilingual/model.rkt"
+         (rename-in "../api/lang/bilingual.rkt"
                     [pair? bilingual-pair?])
-         (only-in "../lang/racket/bilingual/lexicon.rkt"
+         (only-in "../api/lang/bilingual.rkt"
                   lexicon? lexicon-forward lexicon-inverse lexicon-pending
                   lexicon-generation lexicon-job-id lexicon-known? lexicon-pending?
                   lexicon-set-job-id lexicon-add-pending lexicon-clear-all-pending
                   lexicon-merge empty-lexicon)
-         (only-in "../lang/racket/bilingual/translate.rkt"
+         (only-in "../api/lang/bilingual.rkt"
                   default-translator default-translator-id
                   translator-with-overrides))
 

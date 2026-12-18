@@ -5,12 +5,12 @@
 (require (except-in racket/list range)
          (prefix-in tui: tui)
          "../api/value.rkt"
-         "../model/world.rkt"
-         "../model/query.rkt"
-         "../model/session.rkt"
-         "../model/program.rkt"
-         "../ops/step.rkt"
-         "../ops/runtime.rkt"
+         "../core/model/world.rkt"
+         "../core/model/query.rkt"
+         "../core/model/session.rkt"
+         "../core/model/program.rkt"
+         "../core/ops/step.rkt"
+         "../core/ops/runtime.rkt"
          "../render/bridge.rkt"
          "../render/paint.rkt"
          "../config/theme.rkt"

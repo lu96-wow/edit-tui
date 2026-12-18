@@ -14,14 +14,14 @@
          "../api/value.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
-         "../api/doc.rkt"
+         "../api/display.rkt"
          "../api/layout.rkt"
          "../api/session.rkt"
          "../api/edit.rkt"
          "../api/runtime.rkt"
          "docs-model.rkt"
          "docs-bracket.rkt"
-         (only-in "../lang/racket/api.rkt"
+         (only-in "../api/lang/racket.rkt"
                   make-completion-context
                   completion-context-specs completion-context-base-dir
                   completion-context-open completion-context-lang completion-context-forms
@@ -30,7 +30,7 @@
                   docs-for doc->text
                   local-def workspace-local-def workspace-doc
                   identifier-at)
-         (only-in "../lang/c/api.rkt"
+         (only-in "../api/lang/c.rkt"
                   c-local-def c-identifier-at c-docs-lines
                   c-lib-entry-for c-lib-entry-header
                   c-lib-entry-signature c-lib-entry-summary))
@@ -226,10 +226,18 @@
           (q-workspace world)
           (q-open-texts world)))
 
+(define (docs-view-id world)
+  (q-display-view-id-for world 'docs 'main))
+
 (define (reset-docs-cursor! caps world st)
-  (define vid (docs-state-view st))
-  (define-values (w1 _) (world-set-view-cursor! world vid 0 #:column 0))
-  (surface-ensure! caps w1 vid))
+  (define-values (world* disp)
+    (display-ensure! world 'docs 'main #:name "*docs*"))
+  (define vid (q-display-view-id world* (q-display-id-for world* 'docs 'main)))
+  (cond
+    [(not vid) (values world* '())]
+    [else
+     (define-values (w1 _) (display-set-cursor! world* disp 0 #:column 0))
+     (surface-ensure! caps w1 vid)]))
 
 ;;; ════════════════ 查询（本地预览 + 提交 job） ════════════════
 
@@ -429,18 +437,20 @@
   (cond
     [(not st0) (values world ps '())]
     [else
-     (define st1 (prune-auto-locks world st0))
+     (define-values (world* disp)
+       (display-ensure! world 'docs 'main #:name "*docs*"))
+     (define st1 (prune-auto-locks world* st0))
      (define ps1 (if (equal? st1 st0) ps (encode-ps st1)))
      (cond
-       [(not (world-pane-visible? world (docs-state-pane-id st1)))
-        (values world ps1 '())]
+       [(not (world-pane-visible? world* (docs-state-pane-id st1)))
+        (values world* ps1 '())]
        [(= (docs-state-synced-rev st1) (docs-state-content-rev st1))
-        (values world ps1 '())]
+        (values world* ps1 '())]
        [else
-        (define-values (w1 _fx)
-          (world-set-view-content! world (docs-state-view st1)
-                                   (docs-state-lines st1)
-                                   (docs-state-faces st1)))
+        (define-values (w1 _changed?)
+          (display-write! world* disp
+                          (docs-state-lines st1)
+                          (docs-state-faces st1)))
         (define st* (struct-copy docs-state st1
                                  [synced-rev (docs-state-content-rev st1)]))
         (values w1 (encode-ps st*) '())])]))
@@ -450,7 +460,7 @@
 (define (docs-owner-action caps world ps payload)
   (show-name caps world ps payload))
 
-(define (make-docs-plugin #:view vid #:pane-id [pane-id 'docs])
+(define (make-docs-plugin #:pane-id [pane-id 'docs])
   ;; worker / shell 显式持有的文档缓存（xref / bluebox / HTML / man）；
   ;; 冻结在插件 service 闭包里，不进入 world 状态。
   (define service-cache (make-hash))
@@ -463,7 +473,7 @@
                 (lambda () (docs-service snapshot payload service-cache))))))
   (make-plugin
    #:id 'docs
-   #:state (docs-state->sexpr (empty-docs-state vid pane-id))
+   #:state (docs-state->sexpr (empty-docs-state pane-id))
    #:theme
    (list
     (list 'docs-title (style (rgb 120 210 130) #f '(bold)))
@@ -479,7 +489,7 @@
     "  C-d l            锁定 / 解锁当前文档"
     "  C-d f            查询当前括号内第一个词并锁定")
    #:command-scope 'global
-   #:view-scopes (hash vid 'docs)
+   #:display-scopes (list (list 'main 'docs))
    #:commands
    (keys
     [(key 'x 'ctrl) (key 'd) toggle-pane-command]

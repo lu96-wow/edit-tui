@@ -9,7 +9,7 @@
 
 (require (except-in racket/list range)
          racket/string
-         "../core/api.rkt")
+         "../api/value.rkt")
 
 (provide fit-line
          popup-geometry

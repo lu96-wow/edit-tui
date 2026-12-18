@@ -2,15 +2,15 @@
 
 (require rackunit
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/resource.rkt"
-         "../edit-tui/model/session.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
-         "../edit-tui/ops/session.rkt"
-         "../edit-tui/ops/workflow.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/resource.rkt"
+         "../edit-tui/core/model/session.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         "../edit-tui/core/ops/session.rkt"
+         "../edit-tui/core/ops/workflow.rkt"
          "../edit-tui/core/api.rkt")
 
 (define (find-effect fx kind)

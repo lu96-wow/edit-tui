@@ -3,19 +3,20 @@
 (require rackunit
          racket/string
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/model/session.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/model/session.rkt"
          "../edit-tui/api/query.rkt"
          "../edit-tui/api/doc.rkt"
          "../edit-tui/api/layout.rkt"
          "../edit-tui/api/runtime.rkt"
          "../edit-tui/api/session.rkt"
+         (only-in "../edit-tui/core/ops/projection.rkt" world-set-view-cursor!)
          "../edit-tui/core/api.rkt"
          "../edit-tui/core/layout/api.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
-         (only-in "../edit-tui/ops/action.rkt" resolve-action-effects)
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
+         (only-in "../edit-tui/core/ops/action.rkt" resolve-action-effects)
          "../edit-tui/host/effects.rkt"
          "../edit-tui/plugins/racket-color.rkt"
          "../edit-tui/plugins/workspace.rkt"
@@ -466,8 +467,8 @@
                #:initial-path "/tmp/bilingual-comp.rkt"
                #:plugins (list workspace-plugin
                                (make-bilingual-plugin)
-                               (make-docs-plugin #:view docs-vid #:pane-id 'docs)
-                               (make-completion-plugin #:view completion-vid))
+                               (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
                #:screen (rect 0 0 100 30)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -545,7 +546,7 @@
                #:initial-path "/tmp/bilingual-local.rkt"
                #:plugins (list workspace-plugin
                                (make-bilingual-plugin)
-                               (make-docs-plugin #:view docs-vid #:pane-id 'docs))
+                               (make-docs-plugin #:pane-id 'docs))
                #:screen (rect 0 0 100 30)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))

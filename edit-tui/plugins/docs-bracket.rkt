@@ -14,11 +14,11 @@
 ;;; 其它 mode 用通用括号扫描器（C 风格注释 / 字符串）。
 
 (require racket/string
-         "../lang/shared/edit.rkt"
-         (only-in "../lang/shared/bracket.rkt" generic-bracket-pair-map)
-         (only-in "../lang/racket/api.rkt"
+         "../api/lang/shared.rkt"
+         (only-in "../api/lang/shared.rkt" generic-bracket-pair-map)
+         (only-in "../api/lang/racket.rkt"
                   bracket-pair-map tokenize token-kind token-start token-end)
-         (only-in "../lang/c/api.rkt"
+         (only-in "../api/lang/c.rkt"
                   c-tokenize c-token-kind c-token-start c-token-end))
 
 (provide (struct-out bracket-word)

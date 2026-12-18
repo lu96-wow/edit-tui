@@ -51,6 +51,7 @@
 | `api/view.rkt` | view 生命周期、选区导航、视口操作与查询 |
 | `api/panel.rkt` | panel 值 / 值变换 / 命中 / 导航 / 同步 / panel↔文档坐标 |
 | `api/render.rkt` | screen / piece 值、全量与增量渲染、焦点光标定位 |
+| `api/track.rkt` | 持久化行序列 track 的公开能力（供宿主快照 / 增量行编辑，不暴露 document 内部） |
 
 约定：
 

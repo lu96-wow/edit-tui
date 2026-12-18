@@ -56,8 +56,7 @@
   #:transparent)
 
 (struct docs-state
-  (view
-   pane-id
+  (pane-id
    lines
    faces
    request-id
@@ -74,8 +73,8 @@
    synced-rev)    ; sync-docs! 已经写进 view 的 content-rev
   #:transparent)
 
-(define (empty-docs-state view pane-id)
-  (docs-state view pane-id
+(define (empty-docs-state pane-id)
+  (docs-state pane-id
               (list "No docs yet")
               (list 'docs-dim)
               #f
@@ -521,7 +520,6 @@
 
 (define (docs-state->sexpr ps)
   (list 'docs-state
-        (docs-state-view ps)
         (docs-state-pane-id ps)
         (docs-state-lines ps)
         (docs-state-faces ps)
@@ -539,24 +537,23 @@
         (docs-state-synced-rev ps)))
 
 (define (docs-sexpr->state x)
-  (if (and (list? x) (= (length x) 17) (eq? (car x) 'docs-state))
-      (let ([entries-data (list-ref x 7)])
+  (if (and (list? x) (= (length x) 16) (eq? (car x) 'docs-state))
+      (let ([entries-data (list-ref x 6)])
         (docs-state (list-ref x 1)
-                    (list-ref x 2)
+                    (let ([v (list-ref x 2)]) (if (list? v) v '()))
                     (let ([v (list-ref x 3)]) (if (list? v) v '()))
-                    (let ([v (list-ref x 4)]) (if (list? v) v '()))
+                    (list-ref x 4)
                     (list-ref x 5)
-                    (list-ref x 6)
                     (if (list? entries-data)
                         (filter values (map sexpr->entry entries-data))
                         '())
-                    (list-ref x 8)
+                    (list-ref x 7)
+                    (and (list-ref x 8) #t)
                     (and (list-ref x 9) #t)
-                    (and (list-ref x 10) #t)
+                    (list-ref x 10)
                     (list-ref x 11)
                     (list-ref x 12)
-                    (list-ref x 13)
-                    (sexpr->auto-lock (list-ref x 14))
-                    (let ([v (list-ref x 15)]) (if (exact-nonnegative-integer? v) v 0))
-                    (let ([v (list-ref x 16)]) (if (integer? v) v -1))))
+                    (sexpr->auto-lock (list-ref x 13))
+                    (let ([v (list-ref x 14)]) (if (exact-nonnegative-integer? v) v 0))
+                    (let ([v (list-ref x 15)]) (if (integer? v) v -1))))
       #f))

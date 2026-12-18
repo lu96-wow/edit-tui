@@ -3,13 +3,13 @@
 ;;; api/runtime.rkt —— job / timer / overlay / action / effect
 
 (require "../core/job/api.rkt"
-         "../model/overlay.rkt"
-         "../model/program.rkt"
-         "../ops/workflow.rkt"
-         "../ops/runtime.rkt")
+         "../core/model/overlay.rkt"
+         "../core/model/program.rkt"
+         "../core/ops/workflow.rkt"
+         "../core/ops/runtime.rkt")
 
 (provide (all-from-out "../core/job/api.rkt"
-                       "../model/overlay.rkt"
-                       "../model/program.rkt"
-                       "../ops/workflow.rkt"
-                       "../ops/runtime.rkt"))
+                       "../core/model/overlay.rkt"
+                       "../core/model/program.rkt"
+                       "../core/ops/workflow.rkt"
+                       "../core/ops/runtime.rkt"))

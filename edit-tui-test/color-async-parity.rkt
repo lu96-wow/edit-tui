@@ -4,11 +4,11 @@
          racket/string
          racket/async-channel
          "../edit-tui/app/bootstrap.rkt"
-         "../edit-tui/model/world.rkt"
-         "../edit-tui/model/query.rkt"
-         "../edit-tui/model/program.rkt"
-         "../edit-tui/ops/step.rkt"
-         "../edit-tui/ops/surface.rkt"
+         "../edit-tui/core/model/world.rkt"
+         "../edit-tui/core/model/query.rkt"
+         "../edit-tui/core/model/program.rkt"
+         "../edit-tui/core/ops/step.rkt"
+         "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/host/runtime.rkt"
          "../edit-tui/host/effects.rkt"
          "../edit-tui/plugins/racket-color.rkt"
@@ -58,7 +58,7 @@
                #:screen (rect 0 0 80 24)))
   (define caps (make-caps p))
   (define-values (w1 _fx1) (step caps w0 (list 'resize 80 24)))
-  (define cache1 (world-analysis-ref w1 'racket-color-cache))
+  (define cache1 (world-face-cache-ref w1 'racket-color-cache))
   (check-true (and (hash? cache1) (hash-has-key? cache1 editor-doc-id)))
   (define e1 (hash-ref cache1 editor-doc-id))
   (check-equal? (color-entry-version e1) (q-doc-version w1 editor-doc-id))
@@ -69,7 +69,7 @@
   ;; 在 line1 前插入空格：增量重扫只影响 line1（及收敛所需行）。
   (define-values (w2 _u1) (surface-set-point! caps w1 editor-doc-id 1 0))
   (define-values (w3 _fx3) (surface-insert! caps w2 editor-doc-id " "))
-  (define cache3 (world-analysis-ref w3 'racket-color-cache))
+  (define cache3 (world-face-cache-ref w3 'racket-color-cache))
   (define e3 (hash-ref cache3 editor-doc-id))
   (define cs3 (color-entry-cs e3))
   (define row1* (vector-ref (color-state-syntax-roles cs3) 1))
@@ -101,13 +101,13 @@
                #:screen (rect 0 0 80 24)))
   (define caps (make-caps p))
   (define-values (w1 _fx1) (step caps w0 (list 'resize 80 24)))
-  (define cache1 (world-analysis-ref w1 'c-color-cache))
+  (define cache1 (world-face-cache-ref w1 'c-color-cache))
   (define e1 (hash-ref cache1 editor-doc-id))
   (define row3 (vector-ref (c-color-state-syntax-roles (c-entry-cs e1)) 3))
   (define b3 (vector-ref (generic-bracket-state-bracket-roles (c-entry-bstate e1)) 3))
   (define-values (w2 _u2) (surface-set-point! caps w1 editor-doc-id 2 0))
   (define-values (w3 _fx3) (surface-insert! caps w2 editor-doc-id "x"))
-  (define e3 (hash-ref (world-analysis-ref w3 'c-color-cache) editor-doc-id))
+  (define e3 (hash-ref (world-face-cache-ref w3 'c-color-cache) editor-doc-id))
   (check-eq? (vector-ref (c-color-state-syntax-roles (c-entry-cs e3)) 3) row3)
   (check-eq? (vector-ref (generic-bracket-state-bracket-roles (c-entry-bstate e3)) 3) b3)
   (check-equal? (face-fg-at w3 editor-doc-id 1 0) 'syntax-type)
@@ -124,12 +124,12 @@
                #:screen (rect 0 0 60 20)))
   (define caps (make-caps p))
   (define-values (w1 _fx1) (step caps w0 (list 'resize 60 20)))
-  (define e1 (hash-ref (world-analysis-ref w1 'bracket-color-cache) editor-doc-id))
+  (define e1 (hash-ref (world-face-cache-ref w1 'bracket-color-cache) editor-doc-id))
   (define row1 (vector-ref (generic-bracket-state-bracket-roles
                             (text-bracket-entry-bstate e1)) 1))
   (define-values (w2 _u2) (surface-set-point! caps w1 editor-doc-id 0 1))
   (define-values (w3 _fx3) (surface-insert! caps w2 editor-doc-id "z"))
-  (define e3 (hash-ref (world-analysis-ref w3 'bracket-color-cache) editor-doc-id))
+  (define e3 (hash-ref (world-face-cache-ref w3 'bracket-color-cache) editor-doc-id))
   (check-eq? (vector-ref (generic-bracket-state-bracket-roles
                           (text-bracket-entry-bstate e3)) 1)
              row1)

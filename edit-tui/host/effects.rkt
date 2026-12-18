@@ -11,9 +11,10 @@
          racket/path
          racket/string
          "../core/job/api.rkt"
-         "../model/program.rkt"
-         "../model/pure-data.rkt"
-         "../ops/step.rkt")
+         "../core/model/program.rkt"
+         "../core/model/pure-data.rkt"
+         (prefix-in ev: "../core/event.rkt")
+         "../core/ops/step.rkt")
 
 (provide io-result
          run-effect
@@ -21,7 +22,7 @@
          run-headless)
 
 (define (io-result req ok? data)
-  (list 'io-result req ok? data))
+  (ev:io-result-event req ok? data))
 
 (define (default-io-write path text)
   (display-to-file text path #:exists 'truncate)
@@ -38,7 +39,7 @@
         raw
         (job-error (format "service ~a returned non-pure result (~a)"
                            job-kind (describe-boundary-data raw)))))
-  (list 'job-result id job-kind result tag))
+  (ev:job-result-event id job-kind result tag))
 
 (define (face-compute-events registry req did version service-kind payload snapshot)
   (define raw
@@ -54,11 +55,11 @@
     [(or (not (memq mode '(full delta)))
          (not (pure-boundary-data? token))
          (not (pure-boundary-data? rows)))
-     (list (list 'job-result req service-kind
-                 (job-error (format "face service ~a returned non-pure result (~a)"
-                                    service-kind (describe-boundary-data rows)))
-                 #f))]
-    [else (list (list 'face-result did version token mode rows))]))
+     (list (ev:job-result-event req service-kind
+                                 (job-error (format "face service ~a returned non-pure result (~a)"
+                                                    service-kind (describe-boundary-data rows)))
+                                 #f))]
+    [else (list (ev:face-result-event did version token mode rows))]))
 
 (define (run-effect e registry
                     #:io-read [io-read file->string]

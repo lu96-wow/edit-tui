@@ -1,50 +1,38 @@
 #lang racket
 
 ;;; edit-tui/app/bootstrap.rkt —— 纯初始 world 装配
+;;;
+;;; 装配层（composition root）可以知道默认功能与默认布局；
+;;; core 本身只按 (owner, key) 管理显示资源，不认识 docs/completion 等具体名字。
 
 (require (except-in racket/list range)
          "../core/api.rkt"
          "../core/layout/api.rkt"
          "../core/pane/api.rkt"
          "../core/projection/api.rkt"
-         "../model/doc.rkt"
-         "../model/view.rkt"
-         "../model/store.rkt"
-         "../model/resource.rkt"
-         "../model/session.rkt"
-         "../model/frame.rkt"
-         "../model/world.rkt"
-         "../model/mode.rkt"
-         "../model/plugin.rkt"
-         "../model/program.rkt"
+         "../core/model/doc.rkt"
+         "../core/model/view.rkt"
+         "../core/model/store.rkt"
+         "../core/model/resource.rkt"
+         "../core/model/session.rkt"
+         "../core/model/frame.rkt"
+         "../core/model/world.rkt"
+         "../core/model/query.rkt"
+         "../core/model/mode.rkt"
+         "../core/model/plugin.rkt"
+         "../core/model/program.rkt"
          "../config/layout.rkt"
          "../config/help.rkt"
-         "../ops/session.rkt"
-         "../ops/area.rkt"
-         "../ops/projection.rkt")
+         "../core/ops/session.rkt"
+         "../core/ops/area.rkt"
+         "../core/ops/projection.rkt"
+         "../core/ops/display.rkt")
 
-(provide editor-doc-id editor-vid status-doc-id status-vid
-         filetree-doc-id filetree-vid resources-doc-id resources-vid
-         input-doc-id input-vid completion-doc-id completion-vid
-         docs-doc-id docs-vid errors-doc-id errors-vid
-         help-doc-id help-vid
-         bootstrap)
+(provide editor-doc-id editor-vid bootstrap)
 
+;; 初始用户 buffer / view 为默认装配的第一个分配 id；显示面板一律按
+;; display owner/key 查询（q-display-doc-id-for / q-display-view-id-for）。
 (define editor-doc-id 1) (define editor-vid 1)
-(define status-doc-id 2) (define status-vid 2)
-(define filetree-doc-id 3) (define filetree-vid 3)
-(define resources-doc-id 4) (define resources-vid 4)
-(define input-doc-id 5) (define input-vid 5)
-(define completion-doc-id 6) (define completion-vid 6)
-(define docs-doc-id 7) (define docs-vid 7)
-(define errors-doc-id 8) (define errors-vid 8)
-(define help-doc-id 9) (define help-vid 9)
-
-(define (add-doc+view st did vid doc0)
-  (define-values (st1 d) (store-add-doc st did doc0))
-  (define v0 (make-view vid did))
-  (define-values (st2 v) (store-add-view st1 vid v0))
-  (values st2 d))
 
 (define (bootstrap #:plugins [plugins '()]
                    #:workspace-root [workspace-root (resource-normalize-path (current-directory))]
@@ -58,70 +46,84 @@
   (define program (make-program #:plugins plugins #:services services))
   (define help-full-text
     (string-join (append help-core-lines (program-help-lines program)) "\n"))
+  ;; 1. 用户文档 + 默认 view：由 core store 顺序分配 id（editor = 1）。
   (define st0 empty-store)
-  (define-values (st1 ed-doc)
-    (add-doc+view st0 editor-doc-id editor-vid
-                  (make-doc editor-doc-id 'user initial-name initial-text)))
-  (define-values (st2 ignored1)
-    (add-doc+view st1 status-doc-id status-vid
-                  (make-doc status-doc-id 'projection "*status*" "")))
-  (define-values (st3 ignored2)
-    (add-doc+view st2 filetree-doc-id filetree-vid
-                  (make-doc filetree-doc-id 'projection "*filetree*" "")))
-  (define-values (st4 ignored3)
-    (add-doc+view st3 resources-doc-id resources-vid
-                  (make-doc resources-doc-id 'projection "*resources*" "")))
-  (define-values (st5 ignored4)
-    (add-doc+view st4 input-doc-id input-vid
-                  (make-doc input-doc-id 'projection "*input*" "")))
-  (define-values (st6 ignored5)
-    (add-doc+view st5 completion-doc-id completion-vid
-                  (make-doc completion-doc-id 'projection "*completion*" "")))
-  (define-values (st7 ignored6)
-    (add-doc+view st6 docs-doc-id docs-vid
-                  (make-doc docs-doc-id 'projection "*docs*" "")))
-  (define-values (st8 ignored7)
-    (add-doc+view st7 errors-doc-id errors-vid
-                  (make-doc errors-doc-id 'projection "*errors*" "")))
-  (define-values (st9 ignored8)
-    (add-doc+view st8 help-doc-id help-vid
-                  (make-doc help-doc-id 'system help-buffer-name help-full-text
-                            #:meta '((name . "help")))))
-  (define st-final (struct-copy store st9 [next-doc 10] [next-view 10]))
+  (define-values (ed-did st1) (store-alloc-doc-id st0))
+  (define-values (st2 ed-doc0)
+    (store-add-doc st1 ed-did (make-doc ed-did 'user initial-name initial-text)))
+  (define-values (ed-vid st3) (store-alloc-view-id st2))
+  (define-values (st4 _ed-view)
+    (store-add-view st3 ed-vid (make-view ed-vid ed-did)))
+  ;; 2. 基础 world：session 与布局稍后填充。
+  (define w0
+    (make-world #:store st4
+                #:workspace-root workspace-root
+                #:session (make-session)
+                #:plugins (program-initial-plugin-states program)))
+  ;; 3. 默认显示资源：owner + key 定位，core 分配 doc/view。
+  (define-values (w1 status-disp)
+    (display-ensure! w0 'core 'status #:name "*status*"))
+  (define-values (w2 filetree-disp)
+    (display-ensure! w1 'filetree 'main #:name "*filetree*"))
+  (define-values (w3 resources-disp)
+    (display-ensure! w2 'resources 'main #:name "*resources*"))
+  (define-values (w4 input-disp)
+    (display-ensure! w3 'core 'input #:name "*input*"))
+  (define-values (w5 completion-disp)
+    (display-ensure! w4 'completion 'main #:name "*completion*"))
+  (define-values (w6 docs-disp)
+    (display-ensure! w5 'docs 'main #:name "*docs*"))
+  (define-values (w7 errors-disp)
+    (display-ensure! w6 'core 'errors #:name "*errors*"))
+  (define-values (w8 help-disp)
+    (display-ensure! w7 'core 'help #:name help-buffer-name
+                     #:role 'system #:text help-full-text))
+  (define status-v (q-display-view-id w8 status-disp))
+  (define filetree-v (q-display-view-id w8 filetree-disp))
+  (define resources-v (q-display-view-id w8 resources-disp))
+  (define input-v (q-display-view-id w8 input-disp))
+  (define errors-v (q-display-view-id w8 errors-disp))
+  (define docs-v (q-display-view-id w8 docs-disp))
   ;; 初始布局：editor + sidebar + status + docs + errors(hidden)
   (define editor-pane
-    (make-pane 'editor 'editor #:views (list editor-vid) #:active editor-vid
+    (make-pane 'editor 'editor #:views (list ed-vid) #:active ed-vid
                #:borders '(up down left right)))
   (define l0
     (make-layout #:root (make-leaf 'editor)
                  #:panes (hash 'editor editor-pane)
                  #:focus 'editor))
   (define sidebar-pane
-    (make-pane 'sidebar 'sidebar #:views (list filetree-vid resources-vid)
-               #:active filetree-vid #:fixed-w 24 #:borders '(right)))
+    (make-pane 'sidebar 'sidebar #:views (list filetree-v resources-v)
+               #:active filetree-v #:fixed-w 24 #:borders '(right)))
   (define-values (l1 ok1) (layout-pane-attach l0 'editor 'left sidebar-pane))
   (unless ok1 (error 'bootstrap "sidebar attach failed"))
   (define status-pane
-    (make-pane 'status 'status #:views (list status-vid input-vid)
-               #:active status-vid #:fixed-h 1))
+    (make-pane 'status 'status #:views (list status-v input-v)
+               #:active status-v #:fixed-h 1))
   (define-values (l2 ok2) (layout-pane-attach l1 'editor 'down status-pane))
   (unless ok2 (error 'bootstrap "status attach failed"))
   (define docs-pane
-    (make-pane 'docs 'docs #:views (list docs-vid) #:active docs-vid
+    (make-pane 'docs 'docs #:views (list docs-v) #:active docs-v
                #:borders '(up down left right)))
   (define-values (l3 ok3) (layout-pane-attach l2 'editor 'down docs-pane #:ratio 4/5))
   (unless ok3 (error 'bootstrap "docs attach failed"))
   (define errors-pane
-    (make-pane 'errors 'errors #:views (list errors-vid) #:active errors-vid
+    (make-pane 'errors 'errors #:views (list errors-v) #:active errors-v
                #:borders '(up down left right)))
   (define-values (l4 ok4) (layout-pane-attach l3 'editor 'down errors-pane #:ratio 4/5))
   (unless ok4 (error 'bootstrap "errors attach failed"))
   (define-values (l5 hidden?) (layout-pane-hide l4 screen 'errors
                                                 #:config default-layout-config))
   (define l (if hidden? l5 l4))
-  ;; view scopes：program + errors
+  ;; view scopes：program 显式 view-scopes + display-scopes（按 owner/key 解析 view-id）+ errors
   (define scopes
-    (hash-set (program-view-scopes program) errors-vid 'errors))
+    (for/fold ([h (hash-set (program-view-scopes program) errors-v 'errors)])
+              ([entry (in-list (program-display-scopes program))])
+      (define owner (list-ref entry 0))
+      (define key (list-ref entry 1))
+      (define scope (list-ref entry 2))
+      (define vid (q-display-view-id-for w8 owner key))
+      (if vid (hash-set h vid scope) h)))
   (define prebuilt-areas
     (for/hash ([aid (in-range 10)]
                #:unless (= aid 1))
@@ -136,25 +138,24 @@
                 #:screen screen
                 #:next-pane-id 100))
   (define seed
-    (make-input-state #:pane-id 'status #:input-view input-vid #:status-view status-vid))
+    (make-input-state #:pane-id 'status #:input-view input-v #:status-view status-v))
   (define session
     (make-session #:input-seed seed #:async? async?))
   ;; initial resource
+  (define ed-doc (q-doc w8 ed-did))
   (define mode (doc-mode-for initial-path initial-text))
   (define resources*
     (if initial-resource?
         (resources-add
          empty-resources
-         (make-resource editor-doc-id editor-doc-id
+         (make-resource ed-did ed-did
                         (and initial-path (resource-normalize-path initial-path))
                         initial-name mode (doc-content-version ed-doc)))
         empty-resources))
   (define world0
-    (make-world #:store st-final
-                #:resources resources*
-                #:workspace-root workspace-root
-                #:frame frame
-                #:session session
-                #:plugins (program-initial-plugin-states program)
-                #:derived empty-derived))
+    (world-with-session
+     (world-with-frame
+      (world-with-resources w8 resources*)
+      frame)
+     session))
   (values program (world-sync-view-sizes! world0)))

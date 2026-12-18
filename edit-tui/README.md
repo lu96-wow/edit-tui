@@ -5,6 +5,7 @@
 ## 文档
 
 - [`DESIGN.md`](DESIGN.md)：总体架构与实施阶段
+- [`API.md`](API.md)：插件公开面 / core 边界 / 显示资源
 - [`DATA.md`](DATA.md)：数据形状 / revision / 插件状态 codec / 线程边界
 - [`RENDER.md`](RENDER.md)：渲染层 / 增量渲染 / theme / paint 管线
 - [`ASYNC.md`](ASYNC.md)：异步 runtime / job worker / timer / IO worker
@@ -30,14 +31,14 @@ racket edit-tui/edit.rkt [文件或目录]
 
 ## 已实现
 
-- `model/world.rkt`：完整纯 `world` 与 `world<->sexpr` roundtrip；没有任何
+- `core/model/world.rkt`：完整纯 `world` 与 `world<->sexpr` roundtrip；没有任何
   procedure/box/线程/可变对象进语义状态。
-- `model/doc.rkt` / `view.rkt` / `store.rkt`：不可变 document（role/text/faces/
+- `core/model/doc.rkt` / `view.rkt` / `store.rkt`：不可变 document（role/text/faces/
   history/version/meta）、view、store；纯编辑 / undo / redo；version 由 store 递增分配。
-- `ops/edit.rkt`：raw 编辑、选区替换、多光标、导航、kill-line、replace-text/lines。
-- `ops/hook.rkt` / `surface.rkt`：纯 before/after/changes hook pipeline；owner ps 写回；
+- `core/ops/edit.rkt`：raw 编辑、选区替换、多光标、导航、kill-line、replace-text/lines。
+- `core/ops/hook.rkt` / `surface.rkt`：纯 before/after/changes hook pipeline；owner ps 写回；
   异常转 error/flash。
-- `ops/step.rkt`：纯事件 `step(caps, world, event) -> (values world' effects)`；
+- `core/ops/step.rkt`：纯事件 `step(caps, world, event) -> (values world' effects)`；
   key/paste/resize/quit/timer/job-result/io-result/face-result/mouse。
 - `ops/input.rkt`：纯命令查找、pending 前缀、guard fallthrough、mode command、
   input/placement modal、key dispatch。
@@ -49,8 +50,15 @@ racket edit-tui/edit.rkt [文件或目录]
   overlay / service registry。
 - `ops/projection.rkt`：projection / derived / face 写回（带 base-version CAS）、
   status/errors/input 基础投影。
-- `api/*`：按能力拆分的插件公开面（value/query/edit/doc/layout/session/runtime/
-  action/plugin/state）。
+- `api/*`：按能力拆分的插件公开面（value/query/edit/doc/resource/workspace/display/
+  layout/session/runtime/action/plugin/state-codec + `api/lang/*`）；旧 `api/state.rkt` 已删除，
+  统一保留 `api/session.rkt`。插件不再直接 require `lang/` 内部模块。
+- `core/model/display.rkt` + `core/ops/display.rkt` + `api/display.rkt`：core 显示资源
+  （owner + key 定位，doc + primary view，内容写入 / 关闭级联）；bootstrap 按显示资源装配默认面板。
+  插件构造器不再接收固定 `#:view`；插件在 sync 中按需 `display-ensure!` 自己的显示资源，
+  内容/光标统一走 `display-write!` / `display-set-cursor!`；`#:display-scopes` 每帧按
+  display owner/key 解析成 frame view-scopes（支持运行时新建显示资源）。插件状态不再保留
+  固定 view-id 字段；bootstrap 不再导出显示面板固定 ID 常量。
 - 插件：pair（完整 lexer/ownership/#include 规则）、indent、layout、resources、
   filetree（插件自有异步 scan/search service、输入栏提交、创建/重命名/删除 action、
   查找会话与祖先展开定位；不依赖 core 认识 filetree）、bracket-color
@@ -75,7 +83,7 @@ racket edit-tui/edit.rkt [文件或目录]
 - `api/fs.rkt` / `api/resource.rkt`：core 提供文件系统只读能力与文件资源管理能力，插件通过 API 组合调用。
 - `host/event.rkt` + `host/tui.rkt` + `edit.rkt`：终端事件适配、最小 TUI 循环、
   timer effect 线程与 session 读写；可直接 `racket edit-tui/edit.rkt`。
-- `ops/step.rkt` 鼠标：点击落点、拖选、seam drag、滚轮。
+- `core/ops/step.rkt` 鼠标：点击落点、拖选、seam drag、滚轮。
 - `plugins/workspace.rkt`：纯 workspace/source 切片、changes debounce timer、
   `workspace-analysis` job + version CAS。
 - `plugins/racket-color.rkt` / `c-color.rkt`：使用复制到 `lang/` 的纯语言层词法/
@@ -113,6 +121,11 @@ racket edit-tui/edit.rkt [文件或目录]
   world 状态、接口与显示能力。文件树的服务、输入流程、IO 完成 action、主题 face 和
   帮助文本都在 `plugins/filetree.rkt` 内，不进入 `ops/workflow` / `host/services` /
   `config/*`。
+- 事件 / 副作用协议显式化为 `core/event.rkt` + `core/effect.rkt` + `api/event.rkt`；
+  errors 从 session 拆成独立 `world.errors` core slice。
+- `api-contract.rkt` 锁定每个 `api/*` 模块的公开导出集合，导出面变化必须显式更新测试。
+- `plugin-migration.rkt` 验证自定义插件不依赖默认装配：自己 ensure 显示资源、写内容/光标、
+  挂载 view，并让 display-scopes 生效。
 - 所有语义状态保持可序列化 S-expr；插件状态、pending-op、job/timer/face 结果协议
   都不保存 closure 或可变对象。
 - worker 读不隔离：effect/job 携带只读不可变 snapshot，service 用同一套 `q-*` 查询

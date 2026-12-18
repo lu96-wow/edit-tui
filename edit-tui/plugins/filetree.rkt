@@ -14,7 +14,7 @@
          "../api/query.rkt"
          "../api/layout.rkt"
          "../api/runtime.rkt"
-         "../api/doc.rkt"
+         "../api/display.rkt"
          "../api/session.rkt"
          "../api/state-codec.rkt"
          "../api/resource.rkt"
@@ -30,12 +30,11 @@
          filetree-state-expanded
          filetree-state-pending-cursor)
 
-;; state = 命名记录 (filetree-state (schema . 1) (vid . ...) (root . ...)
+;; state = 命名记录 (filetree-state (schema . 1) (root . ...)
 ;;                                  (expanded . ((path . #t) ...)) ...)
-(define (ft-state vid root expanded)
+(define (ft-state root expanded)
   (make-record 'filetree-state
                (list (cons 'schema 1)
-                     (cons 'vid vid)
                      (cons 'root root)
                      (cons 'expanded expanded)
                      (cons 'show-hidden? #f)
@@ -51,7 +50,9 @@
                      (cons 'pending-cursor #f)
                      (cons 'pending-column #f))))
 (define (filetree-plugin-state? ps) (record? ps 'filetree-state))
-(define (ft-vid ps) (record-ref ps 'vid))
+(define (filetree-view-id world)
+  (q-display-view-id-for world 'filetree 'main))
+
 (define (ft-root ps) (record-ref ps 'root))
 (define (ft-expanded ps) (record-ref ps 'expanded '()))
 (define (ft-hidden? ps) (record-ref ps 'show-hidden? #f))
@@ -127,12 +128,14 @@
                   'filetree-file)]))
     (list face label kind path)))
 
-(define (ft-focused? world ps vid)
-  (eq? (q-focus-view-id world) vid))
+(define (ft-focused? world ps)
+  (define vid (filetree-view-id world))
+  (and vid (eq? (q-focus-view-id world) vid)))
 
-(define (current-row world ps vid)
+(define (current-row world ps)
+  (define vid (filetree-view-id world))
   (define rows (ft-rows ps))
-  (define line (q-view-point-line world vid))
+  (define line (and vid (q-view-point-line world vid)))
   (and (exact-nonnegative-integer? line)
        (< line (length rows))
        (list-ref rows line)))
@@ -146,26 +149,28 @@
     i))
 
 (define (write-ft-view world ps rows)
-  (define proj (project-rows rows (ft-expanded ps) (opened-paths world)))
-  (define-values (w2 fx)
-    (world-set-view-content! world (ft-vid ps)
-                             (map cadr proj)
-                             (map car proj)))
+  (define-values (world* disp)
+    (display-ensure! world 'filetree 'main #:name "*filetree*"))
+  (define proj (project-rows rows (ft-expanded ps) (opened-paths world*)))
+  (define-values (w2 _changed?)
+    (display-write! world* disp
+                    (map cadr proj)
+                    (map car proj)))
   (define path (ft-pending-cursor ps))
   (cond
     [(not path)
-     (values w2 ps fx)]
+     (values w2 ps '())]
     [else
      (define line (find-line rows path))
      (cond
        [(not line)
-        (values w2 (ft-set-many ps (cons 'pending-cursor #f) (cons 'pending-column #f)) fx)]
+        (values w2 (ft-set-many ps (cons 'pending-cursor #f) (cons 'pending-column #f)) '())]
        [else
-        (define-values (w3 fx2)
-          (world-set-view-cursor! w2 (ft-vid ps) line
-                                  #:column (or (ft-pending-column ps) 0)))
+        (define-values (w3 _ok?)
+          (display-set-cursor! w2 disp line
+                               #:column (or (ft-pending-column ps) 0)))
         (values w3 (ft-set-many ps (cons 'pending-cursor #f) (cons 'pending-column #f))
-                (append fx fx2))])]))
+                '())])]))
 
 ;;; ════════════════ 查找：路径展开 ════════════════
 
@@ -242,7 +247,9 @@
   (cond
     [(not (filetree-plugin-state? ps)) (values world ps '())]
     [else
-     (define-values (w1 ps1 fx1) (sync-scan caps world ps))
+     (define-values (world* _disp)
+       (display-ensure! world 'filetree 'main #:name "*filetree*"))
+     (define-values (w1 ps1 fx1) (sync-scan caps world* ps))
      (define-values (w2 ps2 fx2) (sync-find caps w1 ps1))
      (values w2 ps2 (append fx1 fx2))]))
 
@@ -327,8 +334,9 @@
 
 ;;; ════════════════ commands / actions ════════════════
 
-(define (enter-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (enter-command caps world ps)
+  (define row (current-row world ps))
+  (define vid (filetree-view-id world))
   (cond
     [(not row) (values (flash-world world "filetree: no line") ps '())]
     [(eq? (row-kind row) 'file)
@@ -351,22 +359,25 @@
                (cons 'pending #f) (cons 'key #f)
                (cons 'pending-cursor path) (cons 'pending-column (and path column))))
 
-(define (refresh-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (refresh-command caps world ps)
+  (define vid (filetree-view-id world))
+  (define row (current-row world ps))
   (values (flash-world world "filetree refreshed")
           (refresh-state ps (and row (row-path row))
                          (q-view-point-column world vid))
           '()))
 
-(define (toggle-hidden-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (toggle-hidden-command caps world ps)
+  (define vid (filetree-view-id world))
+  (define row (current-row world ps))
   (define ps* (ft-set ps 'show-hidden? (not (ft-hidden? ps))))
   (values world
           (refresh-state ps* (and row (row-path row))
                          (q-view-point-column world vid))
           '()))
 
-(define (find-command caps world ps vid)
+(define (find-command caps world ps)
+  (define vid (filetree-view-id world))
   (define prev (or (ft-find-query ps) ""))
   (values (input-open world 'filetree-find "Find file: " (list 'filetree-find vid)
                       #:text prev)
@@ -381,8 +392,8 @@
        (if (path? base) (path->string base) (ft-root ps)))]
     [else (ft-root ps)]))
 
-(define (create-command caps world ps vid kind)
-  (define row (current-row world ps vid))
+(define (create-command caps world ps kind)
+  (define row (current-row world ps))
   (cond
     [(not row) (values (flash-world world "filetree: no line") ps '())]
     [else
@@ -395,8 +406,8 @@
                          (list 'filetree-create kind parent))
              ps '())]))
 
-(define (delete-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (delete-command caps world ps)
+  (define row (current-row world ps))
   (cond
     [(not row) (values (flash-world world "filetree: no line") ps '())]
     [(eq? (row-kind row) 'root)
@@ -409,8 +420,8 @@
                          (list 'filetree-delete kind path))
              ps '())]))
 
-(define (rename-command caps world ps vid)
-  (define row (current-row world ps vid))
+(define (rename-command caps world ps)
+  (define row (current-row world ps))
   (cond
     [(not row) (values (flash-world world "filetree: no line") ps '())]
     [(eq? (row-kind row) 'root)
@@ -426,12 +437,12 @@
                          #:text name)
              ps '())]))
 
-(define (clear-find-command caps world ps vid)
+(define (clear-find-command caps world ps)
   (values (flash-world world "filetree find cleared")
           (clear-find-state ps)
           '()))
 
-(define (find-step-command caps world ps vid step)
+(define (find-step-command caps world ps step)
   (define matches (ft-find-matches ps))
   (cond
     [(null? matches)
@@ -756,68 +767,68 @@
                                hidden-entry?))
                 (list matches truncated?)]))))
 
-(define (make-filetree-plugin #:view vid #:root [root (current-directory)]
+(define (make-filetree-plugin #:root [root (current-directory)]
                               #:hidden-entry? [hidden-entry? default-hidden-entry?])
   (define root* (path->string (simplify-path (path->complete-path root))))
   (make-plugin
    #:id 'filetree
-   #:state (ft-state vid root* (expanded-add '() root*))
+   #:state (ft-state root* (expanded-add '() root*))
    #:command-scope 'filetree
-   #:view-scopes (hash vid 'filetree)
+   #:display-scopes (list (list 'main 'filetree))
    #:commands
    (keys
     [(key 'enter)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (enter-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (enter-command caps world ps)))]
     [(key 'escape)
      (make-guarded-command
       #:when (lambda (caps world ps)
-               (and (ft-focused? world ps vid)
+               (and (ft-focused? world ps)
                     (filetree-plugin-state? ps)
                     (or (ft-find-query ps)
                         (pair? (ft-find-matches ps)))))
-      #:run (lambda (caps world ps) (clear-find-command caps world ps vid)))]
+      #:run (lambda (caps world ps) (clear-find-command caps world ps)))]
     [(key 'left 'ctrl)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (find-step-command caps world ps vid -1)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (find-step-command caps world ps -1)))]
     [(key 'right 'ctrl)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (find-step-command caps world ps vid 1)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (find-step-command caps world ps 1)))]
     [(key 'r 'ctrl)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (refresh-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (refresh-command caps world ps)))]
     [(key 'h 'ctrl)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (toggle-hidden-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (toggle-hidden-command caps world ps)))]
     [(key 'f 'ctrl) (key 's)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (find-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (find-command caps world ps)))]
     [(key 'f 'ctrl) (key 'n)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (create-command caps world ps vid 'file)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (create-command caps world ps 'file)))]
     [(key 'f 'ctrl) (key 'f 'ctrl) (key 'n)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (create-command caps world ps vid 'dir)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (create-command caps world ps 'dir)))]
     [(key 'f 'ctrl) (key 'd)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (delete-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (delete-command caps world ps)))]
     [(key 'f 'ctrl) (key 'r)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (rename-command caps world ps vid)))]
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (rename-command caps world ps)))]
     [(key 'f 'ctrl) (key 'l)
      (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps vid))
-      #:run (lambda (caps world ps) (refresh-command caps world ps vid)))])
+      #:when (lambda (caps world ps) (ft-focused? world ps))
+      #:run (lambda (caps world ps) (refresh-command caps world ps)))])
    #:actions (list (cons 'filetree/find-submit find-submit-action)
                    (cons 'filetree/io-done io-done-action))
    #:input-handlers
