@@ -5,7 +5,11 @@
 ;;; content-entry-data）来验证「布局 / 内容层复用」，这些访问器随 render-cache
 ;;; 一并 provide，但不经 editor.rkt 使用层再导出。
 (require rackunit
-         "../../core/editor.rkt"
+         "../../core/api/buffer.rkt"
+         "../../core/api/view.rkt"
+         "../../core/api/value.rkt"
+         "../../core/api/panel.rkt"
+         "../../core/api/render.rkt"
          "../../core/editor/render.rkt")
 
 (define b (make-buffer "hi\nthere\n"))

@@ -4,7 +4,10 @@
 ;;; panel 的 view 槽可以是 #f；所有操作都不得要求 view 存在。
 
 (require rackunit
-         "../../core/editor.rkt")
+         "../../core/api/buffer.rkt"
+         "../../core/api/view.rkt"
+         "../../core/api/value.rkt"
+         "../../core/api/panel.rkt")
 
 ;;; ---------- 值变换（纯）----------
 ;; 原值不变；view 槽可 #f / 可换回 view；rect / borders / deep / face / weight 逐项可改。

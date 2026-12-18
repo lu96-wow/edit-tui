@@ -8,7 +8,7 @@
 ;;; 固定尺寸策略：固定轴先取，剩余给 flex；两边都固定时第二个吸收余量。
 ;;; 隐藏 leaf 直接跳过，兄弟吸收父 rect。
 
-(require (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
+(require (only-in "../../../core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
          "tree.rkt")
 
 (provide

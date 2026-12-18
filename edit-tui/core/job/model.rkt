@@ -31,7 +31,7 @@
 (require racket/list)
 
 (struct job (id kind payload tag) #:transparent)
-(struct job-error (message) #:transparent)
+(struct job-error (message) #:prefab)
 
 (struct service (name handler) #:transparent)
 (struct service-registry (table) #:transparent)
@@ -96,10 +96,16 @@
              ([(k v) (in-hash (service-registry-table b))])
      (hash-set t k v))))
 
-;; worker 线程只调用这里；handler 必须是纯的。
-(define (run-service reg j)
+;; worker 线程只调用这里；handler 可以是 (payload) 或 (read-snapshot payload)。
+;; 读快照不隔离复制；写结果仍由调用方校验为纯值。
+(define (run-service reg j [snapshot #f])
   (define s (service-lookup reg (job-kind j)))
-  (if s
-      ((service-handler s) (job-payload j))
-      (error 'run-service "未知 service: ~a（可用: ~a）"
-             (job-kind j) (service-names reg))))
+  (cond
+    [(not s)
+     (error 'run-service "未知 service: ~a（可用: ~a）"
+            (job-kind j) (service-names reg))]
+    [else
+     (define h (service-handler s))
+     (if (procedure-arity-includes? h 2)
+         (h snapshot (job-payload j))
+         (h (job-payload j)))]))

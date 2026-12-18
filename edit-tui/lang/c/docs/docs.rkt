@@ -152,11 +152,11 @@
       (string-contains? loc "zh_cn")
       (string-contains? loc "zh_tw")))
 
-(define (c-docs-lines name #:text [text #f])
+(define (c-docs-lines name #:text [text #f] #:cache [cache #f])
   (define local (and text (c-local-def text name)))
   (define e (c-lib-entry-for name))
   (define page
-    (man-page-result name #:section (and e (c-lib-entry-section e))))
+    (man-page-result name #:section (and e (c-lib-entry-section e)) #:cache cache))
   (define exact-chinese? (and page (has-han? (man-page-content page))))
   ;; 精确页缺失，或精确页是英文但当前是中文环境时：
   ;; 尝试相关头文件汇总页（例如 printf -> 中文 stdio(3)）。
@@ -169,7 +169,8 @@
                 [related-name (header-page-name h)])
            (and related-name
                 (let ([p (man-page-result related-name
-                                          #:section (c-lib-entry-section e))])
+                                          #:section (c-lib-entry-section e)
+                                          #:cache cache)])
                   (and p (has-han? (man-page-content p)) p))))))
   (define related-name
     (and related e (header-page-name (c-lib-entry-header e))))

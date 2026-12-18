@@ -1,6 +1,6 @@
 #lang racket
 
-;;; edit-tui/lang/racket/base/edit.rkt —— 语言层的中性编辑描述（纯）
+;;; edit-tui/lang/shared/edit.rkt —— 语言层的中性编辑描述（纯）
 ;;;
 ;;; core 的 change 有精确点/区间；但 lang/ 不依赖 core。
 ;;; 这里只保留增量需要的“行区间”：

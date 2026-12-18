@@ -85,8 +85,11 @@
                (entry->snippets text linesv e))))
   (for/hash ([p (in-list snippets)]) (values (car p) (cdr p))))
 
+(define (name->symbol name)
+  (if (string? name) (string->symbol name) name))
+
 (define (local-def-of-entries text entries name)
-  (hash-ref (local-defs-of-entries text entries) name #f))
+  (hash-ref (local-defs-of-entries text entries) (name->symbol name) #f))
 
 ;; 源码文本 -> (hash 名 -> 摘要)。
 (define (local-defs text)
@@ -101,8 +104,8 @@
          (local-defs-of-forms (module-analysis-forms a)))]))
 
 (define (local-def-of-forms forms name)
-  (hash-ref (local-defs-of-forms forms) name #f))
+  (hash-ref (local-defs-of-forms forms) (name->symbol name) #f))
 
 ;; 直接按名字取（找不到 → #f）。
 (define (local-def text name)
-  (hash-ref (local-defs text) name #f))
+  (hash-ref (local-defs text) (name->symbol name) #f))

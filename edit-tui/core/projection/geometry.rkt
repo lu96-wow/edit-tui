@@ -15,8 +15,8 @@
          (prefix-in l: "../layout/tree.rkt")
          (prefix-in l: "../layout/solve.rkt")
          (prefix-in p: "../pane/model.rkt")
-         (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
-         (prefix-in r: "../../../rebuild/core/api/panel.rkt")
+         (only-in "../../../core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
+         (prefix-in r: "../../../core/api/panel.rkt")
          "borders.rkt")
 
 (provide layout->render-panels

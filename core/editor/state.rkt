@@ -1,6 +1,6 @@
 #lang racket
 
-;;; editor/state.rkt —— buffer / view 对象 + 结构手术
+;;; editor/state.rkt —— buffer / view 对象、构造与访问器
 ;;;
 ;;;   buffer = 一份内容 + 历史 + 共享它的所有 view      （身份 = 对象本身）
 ;;;   view   = 一块显示状态（viewport + selections），指回它的 buffer（身份 = 对象本身）
@@ -8,35 +8,41 @@
 ;;; 宿主持有这些对象；core 不集中管理多个文档，也没有 id。
 ;;; 对象可以不纯：字段用 #:mutable（结构手术 / 编辑就地写）。
 ;;;
-;;; 可变数据结构定义在 state-data.rkt（core 内部）；这里对外**只导出访问器**，
-;;; 用 except-out 裁掉裸 setter，写回 buffer/view 只能走 ops.rkt 的提交壳。
+;;; state.rkt 是 core 内部模块：裸 setter 供 ops.rkt / sync.rkt 等内部模块使用；
+;;; 对宿主公开的 editor.rkt 只导出访问器与提交壳，不重导出裸 setter。
 
-(require "state-data.rkt"
-         "history.rkt"
+(require "history.rkt"
          "../text/document.rkt"
          "../text/base/track.rkt"
          "../text/base/point.rkt"
          "../text/base/selection.rkt"
          "../view/base/viewport.rkt")
 
+;; 共享单元：一份内容 + 历史 + 它的所有 view。
+(struct buffer (name history views readonly-flag) #:mutable)
+;; name          : string
+;; history       : history        （current 就是当前 document 真身）
+;; views         : (listof view)  共享这份内容的视图
+;; readonly-flag : bool：整缓冲区只读（用户编辑 guard）
+
+;; 视图：显示状态，指回 buffer。
+(struct view (buffer viewport selections) #:mutable)
+
 (provide
- ;; ---------- 类型（访问器 / 谓词 / 构造器；不含 setter） ----------
- (except-out (struct-out buffer)  ; name / history / views / readonly-flag
-             set-buffer-name! set-buffer-history! set-buffer-views!
-             set-buffer-readonly-flag!)
- (except-out (struct-out view)    ; buffer / viewport / selections
-             set-view-buffer! set-view-viewport! set-view-selections!)
+ ;; ---------- 类型（结构、谓词、访问器、构造器；含 core 内部用 setter） ----------
+ (struct-out buffer)
+ (struct-out view)
 
  ;; ---------- 构造 ----------
  make-buffer                       ; text [name] → buffer
- buffer-add-view!                  ; buffer [w h] → view（登记进 buffer.views；尺寸可选，panel 才是真相）
- buffer-close-view!                ; buffer view → 摘掉该 view
- buffer-close!                     ; buffer → 解除与所有 view 的关联
+ buffer-add-view!                  ; buffer [w h] #:mode #:line-numbers? #:selections → view
+ buffer-close-view!                ; buffer view → void
+ buffer-close!                     ; buffer → void
 
  ;; ---------- buffer 读 / 写 ----------
  buffer-document                   ; buffer → 当前 document
  buffer-set-name!                  ; buffer name → void
- buffer-set-readonly-flag!        ; buffer flag → void（整缓冲区只读）
+ buffer-set-readonly-flag!         ; buffer flag → void（整缓冲区只读）
 
  ;; ---------- view 读 / 写 ----------
  view-document                     ; view → 当前 document（buffer→history→current）

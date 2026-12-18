@@ -20,22 +20,28 @@
          racket/string
          "source.rkt")
 
-;;; ================= 模块导出缓存 =================
+;;; ================= 模块导出 =================
 
-(define exports-cache (make-hash))       ; module-path -> (listof string)
+(define (cache-get cache key make)
+  (if (not cache)
+      (make)
+      (if (hash-has-key? cache key)
+          (hash-ref cache key)
+          (let ([v (make)]) (hash-set! cache key v) v))))
 
 ;; 一个模块的导出名（值 + 语法，所有 phase），字符串形式。
 ;; 先 module-declared? 声明（路径形式的模块 / 未加载的需先声明，否则 module->exports 报
 ;; "unknown module"）；失败一律当空。
-(define (module-exports m)
-  (hash-ref! exports-cache m
-    (lambda ()
-      (with-handlers ([exn:fail? (lambda (_) '())])
-        (module-declared? m #t)
-        (define-values (vars stx) (module->exports m))
-        (for*/list ([p (in-list (append (or vars '()) (or stx '())))]
-                    [id (in-list (map car (cdr p)))])
-          (symbol->string id))))))
+;; 不做模块级缓存：调用方可通过 #:cache / [cache] 显式持有缓存值。
+(define (module-exports m [cache #f])
+  (cache-get cache (list 'module-exports m)
+             (lambda ()
+               (with-handlers ([exn:fail? (lambda (_) '())])
+                 (module-declared? m #t)
+                 (define-values (vars stx) (module->exports m))
+                 (for*/list ([p (in-list (append (or vars '()) (or stx '())))]
+                             [id (in-list (map car (cdr p)))])
+                   (symbol->string id))))))
 
 ;;; ================= 去重 =================
 
@@ -51,16 +57,16 @@
 
 ;; specs : 原始 require spec；open : hash 绝对路径字符串 -> 该文档**当前缓冲区文本** | #f。
 ;; 打开的本地文件优先用缓冲区（可解析半成品），否则 module-exports 磁盘模块。
-(define (spec-names s base-dir [open #f])
+(define (spec-names s base-dir [open #f] [cache #f])
   (with-handlers ([exn:fail? (lambda (_) '())])
     (cond
-      [(symbol? s) (module-exports s)]
+      [(symbol? s) (module-exports s cache)]
       [(string? s)
        (define p (local-module-path s base-dir))
        (cond
          [(not p) '()]
          [(and open (open-text-for-path open p)) => provides-of-forms]
-         [else (module-exports (or (disk-module-path p) p))])]
+         [else (module-exports (or (disk-module-path p) p) cache)])]
       [(pair? s)
        (define h (and (symbol? (car s)) (car s)))
        (cond
@@ -68,20 +74,20 @@
           (map symbol->string (filter symbol? (cddr s)))]
          [(eq? h 'except-in)
           (remove* (map symbol->string (filter symbol? (cddr s)))
-                   (spec-names (cadr s) base-dir open) string=?)]
+                   (spec-names (cadr s) base-dir open cache) string=?)]
          [(eq? h 'prefix-in)
           (define p (if (symbol? (cadr s)) (symbol->string (cadr s)) ""))
-          (for/list ([n (in-list (spec-names (caddr s) base-dir open))]) (string-append p n))]
+          (for/list ([n (in-list (spec-names (caddr s) base-dir open cache))]) (string-append p n))]
          [(eq? h 'rename-in)
-          (spec-renames (cadr s) (cddr s) "" base-dir open)]
+          (spec-renames (cadr s) (cddr s) "" base-dir open cache)]
          [(eq? h 'prefix-rename-in)
           (define p (if (symbol? (cadr s)) (symbol->string (cadr s)) ""))
-          (spec-renames (caddr s) (cdddr s) p base-dir open)]
-         [(memq h '(for-syntax for-template for-label)) (spec-names (cadr s) base-dir open)]
-         [(eq? h 'for-meta) (append* (for/list ([x (in-list (cddr s))]) (spec-names x base-dir open)))]
-         [(eq? h 'combine-in) (append* (for/list ([x (in-list (cdr s))]) (spec-names x base-dir open)))]
-         [(memq h '(lib planet)) (module-exports s)]
-         [(eq? h 'quote) (spec-names (cadr s) base-dir open)]
+          (spec-renames (caddr s) (cdddr s) p base-dir open cache)]
+         [(memq h '(for-syntax for-template for-label)) (spec-names (cadr s) base-dir open cache)]
+         [(eq? h 'for-meta) (append* (for/list ([x (in-list (cddr s))]) (spec-names x base-dir open cache)))]
+         [(eq? h 'combine-in) (append* (for/list ([x (in-list (cdr s))]) (spec-names x base-dir open cache)))]
+         [(memq h '(lib planet)) (module-exports s cache)]
+         [(eq? h 'quote) (spec-names (cadr s) base-dir open cache)]
          [else '()])]
       [else '()])))
 
@@ -126,8 +132,8 @@
     [else '()]))
 
 ;; rename：显式 [old new] → new；其余导出名保留（加前缀 p）。
-(define (spec-renames mod-spec renames p base-dir open)
-  (define base (spec-names mod-spec base-dir open))
+(define (spec-renames mod-spec renames p base-dir open cache)
+  (define base (spec-names mod-spec base-dir open cache))
   (define rs (for/list ([r (in-list renames)]
                         #:when (and (pair? r) (>= (length r) 2)))
                (cons (car r) (cadr r))))
@@ -141,19 +147,19 @@
 
 ;; specs 里找 name 的来源 → (list leaf-module original-name) | #f。
 ;; open : hash 绝对路径字符串 -> 已打开文档的当前缓冲区文本（同 spec-names，解本地文件用）。
-(define (spec-binding-of name specs base-dir [open #f])
-  (for/or ([s (in-list specs)]) (spec-binding-in name s base-dir open)))
+(define (spec-binding-of name specs base-dir [open #f] [cache #f])
+  (for/or ([s (in-list specs)]) (spec-binding-in name s base-dir open cache)))
 
-(define (spec-binding-in name s base-dir [open #f])
+(define (spec-binding-in name s base-dir [open #f] [cache #f])
   (cond
     ;; 库：确实是该模块的导出才认领（不无条件挂到第一个 require）。
-    [(symbol? s) (and (member name (spec-names s base-dir open)) (list s name))]
+    [(symbol? s) (and (member name (spec-names s base-dir open cache)) (list s name))]
     ;; 本地文件：打开的用缓冲区 provides，否则磁盘模块（同正向 spec-names）。
     [(string? s) (define p (local-module-path s base-dir))
-                 (and p (member name (spec-names s base-dir open)) (list p name))]
+                 (and p (member name (spec-names s base-dir open cache)) (list p name))]
     [(pair? s)
      (define h (and (symbol? (car s)) (car s)))
-     (define (rec spec) (spec-binding-in name spec base-dir open))
+     (define (rec spec) (spec-binding-in name spec base-dir open cache))
      (define (ids from) (for/list ([x (in-list from)] #:when (symbol? x)) (symbol->string x)))
      (cond
        [(eq? h 'only-in)
@@ -163,7 +169,7 @@
        [(eq? h 'prefix-in)
         (define p (if (symbol? (cadr s)) (symbol->string (cadr s)) ""))
         (and (string-prefix? name p)
-             (let ([b (spec-binding-in (substring name (string-length p)) (caddr s) base-dir open)])
+             (let ([b (spec-binding-in (substring name (string-length p)) (caddr s) base-dir open cache)])
                (and b (list (car b) (cadr b)))))]
        [(eq? h 'rename-in)
         (define r (for/first ([x (in-list (cddr s))]
@@ -175,12 +181,12 @@
        [(eq? h 'prefix-rename-in)
         (define p (if (symbol? (cadr s)) (symbol->string (cadr s)) ""))
         (and (string-prefix? name p)
-             (let ([b (spec-binding-in (substring name (string-length p)) (caddr s) base-dir open)])
+             (let ([b (spec-binding-in (substring name (string-length p)) (caddr s) base-dir open cache)])
                (and b (list (car b) (cadr b)))))]
        [(memq h '(for-syntax for-template for-label)) (rec (cadr s))]
-       [(eq? h 'for-meta) (for/or ([x (in-list (cddr s))]) (spec-binding-in name x base-dir open))]
-       [(eq? h 'combine-in) (for/or ([x (in-list (cdr s))]) (spec-binding-in name x base-dir open))]
-       [(memq h '(lib planet)) (and (member name (spec-names s base-dir open)) (list s name))]
+       [(eq? h 'for-meta) (for/or ([x (in-list (cddr s))]) (spec-binding-in name x base-dir open cache))]
+       [(eq? h 'combine-in) (for/or ([x (in-list (cdr s))]) (spec-binding-in name x base-dir open cache))]
+       [(memq h '(lib planet)) (and (member name (spec-names s base-dir open cache)) (list s name))]
        [(eq? h 'quote) (rec (cadr s))]
        [else #f])]
     [else #f]))

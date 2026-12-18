@@ -2,7 +2,10 @@
 
 ;;; core/editor/sync.rkt —— panel.rect → view.viewport 尺寸（唯一尺寸写入口）。
 (require rackunit
-         "../../core/editor.rkt")
+         "../../core/api/buffer.rkt"
+         "../../core/api/view.rkt"
+         "../../core/api/value.rkt"
+         "../../core/api/panel.rkt")
 
 (define b (make-buffer "hello\nworld"))
 (define v (buffer-add-view! b 3 3))          ; 初始占位，真实尺寸由 panel 决定

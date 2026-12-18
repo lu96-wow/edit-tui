@@ -16,7 +16,7 @@
 ;;; 空面板（panel.view = #f）没有 view 目标：panel-set-point! 在 panel-ops 里返回 #f 不动，
 ;;; 渲染 / sync / 命中 / 导航照常。
 
-(require "state.rkt" "state-data.rkt" "history.rkt" "query.rkt"
+(require "state.rkt" "history.rkt" "query.rkt"
          "../text/document.rkt" "../text/command.rkt" "../text/rebase.rkt"
          "../text/base/point.rkt" "../text/base/selection.rkt"
          "../text/base/range.rkt" "../text/base/change.rkt"
@@ -27,21 +27,14 @@
  ;; ---------- 纯：编辑算子 ----------
  (struct-out edit-op)             ; 纯函数 run
  op-type                          ; text → edit-op
- op-type-ignore-readonly          ; text → edit-op（不守只读）
  op-backspace                     ; → edit-op
- op-backspace-ignore-readonly     ; → edit-op
  op-delete                        ; → edit-op
- op-delete-ignore-readonly        ; → edit-op
  op-paste                         ; text → edit-op
- op-paste-ignore-readonly         ; text → edit-op
 
  ;; ---------- 提交：编辑 ----------
  buffer-edit!                     ; buffer view op [#:ensure?] → #f | (listof change)
  buffer-set-document!             ; buffer value [#:ensure? #:changes] → (listof change)
  buffer-replace-range!            ; buffer range text [#:ensure?] → #f | (listof change)
- buffer-set-line!                 ; buffer line text → #f | (listof change)
- buffer-set-char!                 ; buffer line col char/text → #f | (listof change)
- buffer-apply-if-version!         ; buffer base-doc new-doc → applied?（CAS）
 
  ;; ---------- 提交：undo 事务（显式合并） ----------
  buffer-begin-undo-step!          ; buffer → void（开始事务）
@@ -73,10 +66,9 @@
  view-set-mode!                   ; view mode → void
  view-toggle-line-numbers!        ; view → void
  view-resize!                     ; view w h → void（保持锚点）
- view-set-top-line!               ; view n → void
- view-set-left-column!            ; view n → void
- view-set-anchor!                 ; view line dc → void
- view-set-anchor-point!           ; view point → void
+ view-scroll-to-line!             ; view n → void
+ view-scroll-to-column!           ; view n → void
+ view-scroll-to-point!            ; view point → void
 
  ;; ---------- 读：复制 ----------
  view-copy-text                   ; view → 主选区文本
@@ -135,20 +127,12 @@
 ;;; ================= 纯：编辑算子 =================
 
 (struct edit-op (run) #:transparent)
-;; run : document × selections → (values document selections changes ok?)
+;; run : document × selections → (values document selections changes)
 
 (define (op-type text) (edit-op (lambda (d s) (command-type d s text))))
-(define (op-type-ignore-readonly text)
-  (edit-op (lambda (d s) (command-type-ignore-readonly d s text))))
-
 (define (op-backspace) (edit-op command-backspace))
-(define (op-backspace-ignore-readonly) (edit-op command-backspace-ignore-readonly))
 (define (op-delete) (edit-op command-delete))
-(define (op-delete-ignore-readonly) (edit-op command-delete-ignore-readonly))
-
 (define (op-paste text) (edit-op (lambda (d s) (command-paste d s text))))
-(define (op-paste-ignore-readonly text)
-  (edit-op (lambda (d s) (command-paste-ignore-readonly d s text))))
 
 ;;; ================= 提交：编辑 =================
 
@@ -182,9 +166,8 @@
     (define h (buffer-history b))
     (define doc (history-document h))
     (define pre-sels (view-selections v))
-    (define-values (doc* sels* changes ok?) ((edit-op-run op) doc pre-sels))
+    (define-values (doc* sels* changes) ((edit-op-run op) doc pre-sels))
     (cond
-      [(not ok?) #f]                                  ; 只读挡
       [(null? changes) '()]                           ; 无变更
       [else
        (if (in-undo-scope? b)
@@ -230,13 +213,12 @@
 (define (buffer-replace-range! b r text #:ensure? [ensure? #f])
   (define r* (range-normalize r))
   (define doc (buffer-document b))
-  (define-values (doc* ch ok?)
-    (document-replace-ignore-readonly doc
+  (define-values (doc* ch)
+    (document-replace doc
       (point-line (range-start r*)) (point-column (range-start r*))
       (point-line (range-end r*))   (point-column (range-end r*))
       text))
   (cond
-    [(not ok?) #f]
     [(or (not ch) (change-empty? ch)) '()]
     [else
      (if (in-undo-scope? b)
@@ -246,33 +228,6 @@
        (set-view-selections! v (selections-rebase (list ch) (view-selections v)))
        (when ensure? (view-ensure! v)))
      (list ch)]))
-
-;; 整行替换 / 单格替换（buffer-replace-range! 的糖）。行/列越界 → #f。
-(define (buffer-set-line! b line text)
-  (define t (document-text (buffer-document b)))
-  (and (exact-nonnegative-integer? line) (< line (track-length t))
-       (buffer-replace-range! b
-         (range-of (point line 0) (point line (track-line-length t line)))
-         text)))
-
-(define (buffer-set-char! b line col ch)
-  (define t (document-text (buffer-document b)))
-  (and (exact-nonnegative-integer? line) (< line (track-length t))
-       (exact-nonnegative-integer? col) (< col (track-line-length t line))
-       (buffer-replace-range! b
-         (range-of (point line col) (point line (add1 col)))
-         (if (char? ch) (string ch) ch))))
-
-;; 异步文本写（CAS）：base-doc 未变才装，记一步。→ applied?
-(define (buffer-apply-if-version! b base-doc new-doc)
-  (cond
-    [(not (eq? (buffer-document b) base-doc)) #f]
-    [else
-     (if (in-undo-scope? b)
-         (scope-commit! b new-doc)
-         (set-buffer-history! b (history-record (buffer-history b) base-doc new-doc)))
-     (buffer-clamp-views! b)
-     #t]))
 
 ;;; ================= 提交：导航 =================
 
@@ -340,13 +295,11 @@
   (view-viewport-update! v (lambda (vp) (viewport-set-line-numbers vp (not (viewport-line-numbers? vp))))))
 (define (view-resize! v width height)
   (view-viewport-update! v (lambda (vp) (viewport-set-size vp width height))))
-(define (view-set-top-line! v n)
+(define (view-scroll-to-line! v n)
   (set-view-viewport! v (viewport-set-top-line (view-viewport v) n)))
-(define (view-set-left-column! v n)
+(define (view-scroll-to-column! v n)
   (set-view-viewport! v (viewport-set-left-column (document-text (view-document v)) (view-viewport v) n)))
-(define (view-set-anchor! v line dc)
-  (set-view-viewport! v (viewport-set-anchor (document-text (view-document v)) (view-viewport v) line dc)))
-(define (view-set-anchor-point! v p)
+(define (view-scroll-to-point! v p)
   (define t (document-text (view-document v)))
   (define n (track-length t))
   (define line (max 0 (min (point-line p) (sub1 n))))

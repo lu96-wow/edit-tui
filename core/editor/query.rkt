@@ -25,19 +25,11 @@
  buffer-line                      ; buffer line → string | #f（整行）
  view-line                        ; view line → string | #f（整行）
 
- ;; ---------- 端口 / 槽（读） ----------
- buffer-face                      ; buffer → face 轨
- buffer-readonly                  ; buffer → readonly 轨
+ ;; ---------- face（读） ----------
  buffer-face-at                   ; buffer line col → face | #f
- buffer-readonly-at?              ; buffer line col → bool
  buffer-face-row                  ; buffer line → face 行向量
- buffer-readonly-row              ; buffer line → readonly 行向量
- buffer-slot-ref                  ; buffer slot → 值
- view-face-at                     ; view line col → face | #f
- view-readonly-at?                ; view line col → bool
  buffer-face-any?                 ; buffer l0 c0 l1 c1 → bool（区间内是否有非默认 face）
- buffer-readonly-any?             ; buffer l0 c0 l1 c1 → bool（区间内是否有只读格）
- buffer-editable?                 ; buffer l0 c0 l1 c1 → bool
+ view-face-at                     ; view line col → face | #f
 
  ;; ---------- 点 / 选区 ----------
  view-point                       ; view → 主光标 point
@@ -98,24 +90,13 @@
        (track-ref t line)))
 (define (view-line v line) (buffer-line (view-buffer v) line))
 
-;;; ---------- 端口 / 槽（读） ----------
+;;; ---------- face（读） ----------
 
-(define (buffer-face b) (document-face (buffer-document b)))
-(define (buffer-readonly b) (document-readonly (buffer-document b)))
 (define (buffer-face-at b line col) (document-face-at (buffer-document b) line col))
-(define (buffer-readonly-at? b line col) (document-readonly-at? (buffer-document b) line col))
-(define (buffer-face-row b line) (document-face-row (buffer-document b) line))
-(define (buffer-readonly-row b line) (document-readonly-row (buffer-document b) line))
-(define (buffer-slot-ref b sl) (document-slot-ref (buffer-document b) sl))
 (define (view-face-at v line col) (buffer-face-at (view-buffer v) line col))
-(define (view-readonly-at? v line col) (buffer-readonly-at? (view-buffer v) line col))
-;; 区间内是否有非默认 face / 只读格 / 可编辑。
+(define (buffer-face-row b line) (document-face-row (buffer-document b) line))
 (define (buffer-face-any? b l0 c0 l1 c1)
   (document-face-range? (buffer-document b) l0 c0 l1 c1))
-(define (buffer-readonly-any? b l0 c0 l1 c1)
-  (document-readonly-range? (buffer-document b) l0 c0 l1 c1))
-(define (buffer-editable? b l0 c0 l1 c1)
-  (document-editable? (buffer-document b) l0 c0 l1 c1))
 
 ;;; ---------- 点 / 选区 ----------
 
@@ -137,13 +118,14 @@
 ;; 终端绝对位置 = (row + 该 view 的窗格行偏移, col + 列偏移)，偏移由宿主布局提供。
 (define (view-cursor-screen-position v)
   (view-point->screen-position v (view-point v)))
+
 (define (view-screen-position->point v row col)
   (viewport-screen-position->point (document-text (view-document v)) (view-viewport v) row col))
 
 ;;; ---------- panel 定位（panel + 视图坐标）----------
-;;
-;; panel 是显示值；把它带到“文档坐标”要解包 panel.view 的 viewport/document，
-;; 所以这一对在 editor 层；纯几何平移（屏幕 ↔ 内容内）在 view/panel.rkt。
+;;;
+;;; panel 是显示值；把它带到“文档坐标”要解包 panel.view 的 viewport/document，
+;;; 所以这一对在 editor 层；纯几何平移（屏幕 ↔ 内容内）在 view/panel.rkt。
 
 ;; panel 上的屏幕格 (row, col) → 文档 (values line col)；内容外 / 不可见 / 空面板 → (values #f #f)。
 (define (panel-screen-position->point p row col)

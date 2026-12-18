@@ -10,7 +10,7 @@
 ;;; 具体配置由宿主选择（config/layout/default.rkt）并传进来。
 
 (require racket/list
-         (only-in "../../../rebuild/core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
+         (only-in "../../../core/api/value.rkt" rect rect? rect-x rect-y rect-w rect-h rect-right rect-bottom rect-inset rect-inset-sides rect-contains?)
          "config.rkt"
          "../pane/model.rkt"
          "tree.rkt"

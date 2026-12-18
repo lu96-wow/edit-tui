@@ -110,6 +110,13 @@
                 [(> (string-length a) (string-length b)) #f]
                 [else (string<? a b)]))))
 
+;; 完全等于 prefix 的候选取最后：下拉菜单默认选中真正的补全候选，
+;; 避免文档面板总是跟着用户刚敲出的半截前缀。
+(define (exact-prefix-last cands prefix)
+  (define (exact? x) (string=? x prefix))
+  (append (filter (lambda (x) (not (exact? x))) cands)
+          (filter exact? cands)))
+
 ;; path / text / line / col -> (listof string)
 ;; #:local-only? 目前只影响是否先截断：C 静态池很小，完整池也可以直接给首屏。
 (define (c-completion-at _path text line col
@@ -121,9 +128,11 @@
     [else
      (if include?
          ;; 头文件保持“常用优先”的顺序，不按长度重排。
-         (c-completion-filter c-header-names prefix)
-         (c-completion-rank
-          (c-completion-filter (c-completion-pool text) prefix)))]))
+         (exact-prefix-last (c-completion-filter c-header-names prefix) prefix)
+         (exact-prefix-last
+          (c-completion-rank
+           (c-completion-filter (c-completion-pool text) prefix))
+          prefix))]))
 
 ;; 只给 include 行用的入口（测试 / 宿主显式调用）。
 (define (c-header-completion-at text line col)

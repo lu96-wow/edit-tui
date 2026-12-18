@@ -16,9 +16,6 @@
 ;;; 同一段 text 在两条轨上会拆成**同样的行划分**，所以文本与属性始终对齐。
 
 (provide
- ;; ---------- 多轨 ----------
- map-edits                        ; edits tracks → tracks
-
  ;; ---------- 行级编辑 ----------
  edit-lines                       ; s e lines → (track → track)
  edit-insert-lines                ; s lines → (track → track)
@@ -32,22 +29,12 @@
  edit-delete-range                ; l0 c0 l1 c1 → edit
  edit-delete-cells                ; i c0 c1 → edit
  edit-fill                        ; l0 c0 l1 c1 val → edit
- edit-fill*                       ; l0 c0 l1 c1 val combine → edit
 
  ;; ---------- span / 位置代数 ----------
  (struct-out span)                ; start / end / text
  span->edit                       ; span [sticky] [default] → edit
  span-after-position              ; span → 编辑后位置
  span->change)                    ; span → change
-
-;;; ---------- 多轨 ----------
-
-(define (map-edits edits tracks)
-  (define ne (length edits))
-  (define nt (length tracks))
-  (unless (= ne nt)
-    (error 'map-edits "edits 与 tracks 数量不一致: ~a vs ~a" ne nt))
-  (for/list ([ed (in-list edits)] [t (in-list tracks)]) (ed t)))
 
 ;;; ---------- 行级编辑（对所有轨道都是同一个函数） ----------
 
@@ -110,13 +97,8 @@
   (edit-range l0 c0 l1 c1 ""))
 (define (edit-delete-cells i c0 c1) (edit-delete-range i c0 i c1))
 
-;; 把 [l0,c0)..(l1,c1) 的所有格设为 val（不改行结构）。用于属性赋值（也可用于文本行）。
+;; 把 [l0,c0)..(l1,c1) 的所有格设为 val（不改行结构）。用于 face 属性赋值。
 (define (edit-fill l0 c0 l1 c1 val)
-  (edit-fill* l0 c0 l1 c1 val (lambda (_old new) new)))
-
-;; 与 edit-fill 相同，但每格用 (combine 旧格 新值) 合成，而不是直接覆盖。
-;; 用于“分层属性”（如前景叠在背景上）：combine 由上层给，本层不解释格的语义。
-(define (edit-fill* l0 c0 l1 c1 val combine)
   (lambda (t)
     (define new-lines
       (for/list ([i (in-range l0 (add1 l1))])
@@ -125,7 +107,7 @@
         (define b (if (= i l1) c1 (line-length l)))
         (line-splice l a b
                      (line-of-like l (for/list ([j (in-range a b)])
-                                       (combine (line-ref l j) val))))))
+                                       val)))))
     (track-splice t l0 (add1 l1) new-lines)))
 
 ;;; ---------- span：区间替换 + 位置代数（多光标编辑用） ----------

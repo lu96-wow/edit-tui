@@ -27,12 +27,19 @@
 
 ;;; ================= tag → 本地文档 URL =================
 
-(define xref (delay (load-collections-xref)))
+;; 显式 cache：shell / worker 持有；#f 表示不缓存。键与 docs.rkt 共用 'xref。
+(define (cache-get cache key make)
+  (if (not cache)
+      (make)
+      (if (hash-has-key? cache key)
+          (hash-ref cache key)
+          (let ([v (make)]) (hash-set! cache key v) v))))
 
 ;; 例："file:///.../doc/index/index.html#(def._((lib._tui/main..rkt)._with-tui))"；无则 #f。
-(define (docs-uri-for-tag tag)
+(define (docs-uri-for-tag tag #:cache [cache #f])
   (with-handlers ([exn:fail? (λ (_) #f)])
-    (define-values (path anchor) (xref-tag->path+anchor (force xref) tag))
+    (define xref (cache-get cache 'xref (lambda () (load-collections-xref))))
+    (define-values (path anchor) (xref-tag->path+anchor xref tag))
     (and (path? path)
          (url->string (struct-copy url (path->url path) [fragment anchor])))))
 
@@ -304,7 +311,8 @@
                [else #f])]
         [else #f]))
 
-(define weak-cache (make-weak-hash))
-(define (extract-documentation-for-selected-element docs-uri #:include-signature? include-signature?)
-  (hash-ref! weak-cache (cons docs-uri include-signature?)
-             (thunk (extract-documentation docs-uri include-signature?))))
+(define (extract-documentation-for-selected-element docs-uri
+                                                    #:include-signature? include-signature?
+                                                    #:cache [cache #f])
+  (cache-get cache (list 'doc-html docs-uri include-signature?)
+             (lambda () (extract-documentation docs-uri include-signature?))))

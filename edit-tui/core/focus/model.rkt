@@ -18,7 +18,7 @@
          (prefix-in p: "../pane/model.rkt")
          "../layout/config.rkt"
          "../projection/geometry.rkt"
-         (prefix-in r: "../../../rebuild/core/api/panel.rkt"))
+         (prefix-in r: "../../../core/api/panel.rkt"))
 
 (define (layout-pane-focusable? layout config id)
   (define p (l:layout-pane layout id))

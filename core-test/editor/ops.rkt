@@ -2,7 +2,9 @@
 
 ;;; core/editor/ops.rkt —— 提交壳：编辑 / 多视图重基准 / undo 事务 / 导航 / 视口 / CAS。
 (require rackunit
-         "../../core/editor.rkt"
+         "../../core/api/buffer.rkt"
+         "../../core/api/view.rkt"
+         "../../core/api/value.rkt"
          (only-in "../../core/editor/state.rkt" buffer-document))
 
 ;;; ---------- 编辑提交 + 多视图重基准 ----------
@@ -23,17 +25,9 @@
 (check-equal? (buffer-edit! b v (op-type "")) '())
 (check-eq? (buffer-document b) before)
 
-;; 只读守：光标处只读 → 整体拒绝、返回 #f
-(buffer-readonly-range! b (range (point 0 0) (point 0 1)) #t)
-(view-set-point! v (point 0 0))
-(check-false (buffer-edit! b v (op-type "Z")))
-(check-equal? (buffer-string b) "Xabc\ndef")
-;; -ignore-readonly 绕过
-(check-equal? (length (buffer-edit! b v (op-type-ignore-readonly "Z"))) 1)
-(check-equal? (buffer-string b) "ZXabc\ndef")
 
 ;; ---------- 整 buffer 只读标志 ----------
-;; 标志是 buffer 级 O(1) guard，不物化 readonly 属性轨。
+;; 标志是 buffer 级 O(1) guard。
 (define br (make-buffer "abc"))
 (define vr (buffer-add-view! br 10 4))
 (buffer-set-readonly-flag! br #t)
@@ -43,7 +37,7 @@
 ;; 导航不受影响。
 (view-right! vr)
 (check-equal? (view-point vr) (point 0 1))
-;; 显式程序化区间写仍可绕过（与 -ignore-readonly 同一层语义）。
+;; 显式程序化区间写仍可绕过整 buffer 只读标志。
 (check-equal? (length (buffer-replace-range! br (range (point 0 0) (point 0 1)) "Z")) 1)
 (check-equal? (buffer-string br) "Zbc")
 (buffer-set-readonly-flag! br #f)
@@ -51,11 +45,11 @@
 (check-equal? (buffer-string br) "ZYbc")
 
 ;;; ---------- undo / redo ----------
-(check-true (buffer-undo! b))                     ; 撤销 Z
-(check-equal? (buffer-string b) "Xabc\ndef")
-(check-equal? (buffer-undo-target b) "abc\ndef")
+(check-true (buffer-undo! b))                     ; 撤销 X
+(check-equal? (buffer-string b) "abc\ndef")
+(check-false (buffer-undo-target b))
 (check-true (buffer-redo! b))
-(check-equal? (buffer-string b) "ZXabc\ndef")
+(check-equal? (buffer-string b) "Xabc\ndef")
 (check-false (buffer-can-redo? b))              ; redo 后没有 future
 
 ;;; ---------- undo 事务（显式合并） ----------
@@ -72,18 +66,6 @@
 (check-equal? (buffer-depth b2) 1)                ; 合成一步
 (check-true (buffer-undo! b2))
 (check-equal? (buffer-string b2) "abcdef")
-
-;; begin/end：嵌套计数，最外层 end 才收；期间多次编辑并进同一步
-(define b3 (make-buffer "abc"))
-(define w3 (buffer-add-view! b3 10 4))
-(buffer-begin-undo-step! b3)
-(buffer-begin-undo-step! b3)
-(void (buffer-edit! b3 w3 (op-type "A")))
-(buffer-end-undo-step! b3)
-(void (buffer-edit! b3 w3 (op-type "B")))                ; 仍在外层事务内
-(buffer-end-undo-step! b3)
-(check-equal? (buffer-depth b3) 1)
-(check-equal? (buffer-string b3) "ABabc")
 
 ;;; ---------- 整篇 / 区间 / 行 / 格 ----------
 (define b4 (make-buffer "abc\ndef"))
@@ -103,25 +85,6 @@
 (check-equal? (length (buffer-replace-range! b5 (range (point 0 1) (point 0 3)) "XY")) 1)
 (check-equal? (buffer-string b5) "aXYdef")
 (check-true (buffer-can-undo? b5))
-
-;; set-line! / set-char!：越界 → #f，否则记一步
-(define b6 (make-buffer "abc\ndef"))
-(check-equal? (length (buffer-set-line! b6 0 "ZZ")) 1)
-(check-equal? (buffer-string b6) "ZZ\ndef")
-(check-false (buffer-set-line! b6 5 "x"))
-(check-false (buffer-set-char! b6 0 9 #\x))
-(check-equal? (length (buffer-set-char! b6 0 0 #\Q)) 1)
-(check-equal? (buffer-string b6) "QZ\ndef")
-
-;;; ---------- CAS：base 未变才装 ----------
-(define b7 (make-buffer "abc"))
-(define stale (buffer-document b7))
-(void (buffer-set-document! b7 "changed"))
-(check-false (buffer-commit-if-unchanged! b7 stale (buffer-document b7)))  ; base 过期
-(define b8 (make-buffer "abc"))
-(check-true (buffer-commit-if-unchanged! b8 (buffer-document b8) (buffer-document (make-buffer "new"))))
-(check-equal? (buffer-string b8) "new")
-(check-true (buffer-can-undo? b8))
 
 ;;; ---------- 导航提交 ----------
 (define bn (make-buffer "abc\ndef"))

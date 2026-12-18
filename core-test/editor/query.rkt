@@ -2,7 +2,10 @@
 
 ;;; core/editor/query.rkt —— 按对象读：文本 / 端口 / 选区 / 坐标 / 视口 / 历史。
 (require rackunit
-         "../../core/editor.rkt")
+         "../../core/api/buffer.rkt"
+         "../../core/api/view.rkt"
+         "../../core/api/value.rkt"
+         "../../core/api/panel.rkt")
 
 (define b (make-buffer "hello\nworld\n"))
 (define v (buffer-add-view! b 18 4 #:line-numbers? #f))
@@ -21,7 +24,7 @@
 (check-false (buffer-line b 99))
 (check-equal? (view-line v 0) "hello")
 
-;;; ---------- 端口（face / readonly 读写读） ----------
+;;; ---------- face 属性（读） ----------
 (buffer-face-range! b (range (point 0 0) (point 0 2)) 'kw)
 (check-equal? (buffer-face-at b 0 0) 'kw)
 (check-false (buffer-face-at b 0 2))
@@ -29,13 +32,6 @@
 (check-equal? (buffer-face-row b 0) (vector 'kw 'kw #f #f #f))
 (check-true (buffer-face-any? b 0 0 0 1))
 (check-false (buffer-face-any? b 1 0 1 5))
-(buffer-readonly-range! b (range (point 1 0) (point 1 2)) #t)
-(check-equal? (buffer-readonly-row b 1) (vector #t #t #f #f #f))
-(check-true (view-readonly-at? v 1 1))
-(check-true (buffer-readonly-any? b 1 0 1 3))
-(check-false (buffer-readonly-any? b 0 0 0 5))
-(check-false (buffer-editable? b 1 0 1 1))                ; 区间含只读格
-(check-true (buffer-editable? b 0 0 0 5))
 
 ;;; ---------- 点 / 选区 ----------
 (view-set-point! v (point 1 2))

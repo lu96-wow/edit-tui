@@ -12,32 +12,53 @@
 6. **panel 无身份**：view 可替换，不能拿 view 当身份。命中 / 布局树 / 增删去重由宿主自己记 id。
 7. **focus 在宿主**：core 不存 focus；渲染时作为参数传入（`#f | view | (listof view)`）。绘制支持多焦点；取焦点光标位置按单焦点模型。
 8. **history 是纯文档版本栈**：不含 who / selections，撤销不回发起视图。
-9. **合并完全显式**：编辑本身不含合并策略；一组操作合成一步用事务（程序）或会话（交互）。
-10. **写回只有一条路径**：`buffer` / `view` 的裸 setter 不外露，改状态一律走提交壳。
+9. **合并完全显式**：编辑本身不含合并策略；一组操作合成一步用 `buffer-with-undo-step`（可嵌套的显式事务）。
+10. **写回只有一条路径**：宿主只通过 `api/*` 的公开操作改 `buffer` / `view`；`editor/state.rkt` 的裸 setter 仅在 core 内部模块使用。
 11. **三个面分别有操作词汇**：buffer 面 = `buffer-*`（文本 / 历史）；view 面 = `view-*`（选区 / 视口）；panel 面 = `editor/panel-ops.rkt` 的 `panel-with-*` / `panel-shift` / `panel-resize`（值变换，因为 panel 无身份、不可变）+ `panel-set-point!`。空面板的 view 槽是 `#f`：几何 / 命中 / 导航 / 边框照常，内容 / 光标路径跳过。
-12. **整 buffer 只读是 buffer 标志位**：`buffer-readonly-flag` 是 O(1) 用户编辑 guard，不 materialize 每字符 readonly 属性轨；显式程序化写（`buffer-replace-range!` / UI 投影）仍可绕过。
+12. **整 buffer 只读是 buffer 标志位**：`buffer-readonly-flag` 是 O(1) 用户编辑 guard；没有逐字符 readonly 属性轨。显式程序化写（`buffer-replace-range!` / UI 投影）仍可绕过。
+13. **文档只有 face 属性轨**：`document = text + face box + revision box`；face 写回就地改盒、不进 history，文本编辑将同一个 row edit 施加到文本轨与 face 轨，保持字符对齐。
+14. **无扩展槽机制**：不提供 slot / fork-ctx / 可插拔属性轨；扩展能力由宿主层自行维护。
 
 ## 分层
 
 | 层 | 模块 | 性质 |
 |---|---|---|
 | 值 | `text/base/*`、`view/base/*` | 纯值（含 `view/base/rect.rkt` 几何） |
-| 文档 | `text/document.rkt`、`text/command.rkt`、`text/rebase.rkt`、`text/slots*.rkt` | 文本编辑纯；端口 / 槽可含盒；`document` 带渲染 revision |
+| 文档 | `text/document.rkt`、`text/command.rkt`、`text/rebase.rkt` | 文本编辑纯；face 盒可含盒；`document` 带渲染 revision |
 | 历史 | `editor/history.rkt` | 纯文档版本栈（record / merge / set-current） |
-| 对象 | `editor/state-data.rkt`、`editor/state.rkt` | buffer / view 可变数据；生命周期与访问器（写只经壳） |
+| 对象 | `editor/state.rkt` | buffer / view 可变数据；生命周期与访问器（宿主写只经壳） |
 | 操作 / 提交 | `editor/ops.rkt` | 纯算子构造 + buffer / view 提交壳 + 显式事务 |
 | panel 操作 | `editor/panel-ops.rkt` | panel 值变换（纯）+ `panel-set-point!`；view 槽可 `#f` |
 | 读 | `editor/query.rkt` | 按对象读 |
-| 写回 | `editor/attributes.rkt` | 端口 / 槽写回（就地改盒，不进 history） |
+| 写回 | `editor/attributes.rkt` | face 写回（就地改盒，不进 history） |
 | 面板 | `view/panel.rkt` | `panel` 值 + `panel-content` + `panel-at`/`panel-at-all`（命中/命中栈）+ `panel-move`（六向：4 同层 + 2 跨层）+ 屏幕↔内容坐标（都纯） |
 | 边框 | `view/border.rkt` | panel 边 → run（owner-first + 同向延续，固定 Unicode 框线） |
 | 布局骨架 | `view/layout.rkt` | panels → placements + border-runs（纯；注意与 `view/base/layout.rkt` 的文本折行无关） |
 | 渲染 | `view/compose.rkt` `view/patch.rkt` `editor/render.rkt` | pane 合成 → screen → 增量 piece；含分层缓存 / 脏区 |
 | 同步 | `editor/sync.rkt` | `panel.rect` → view 尺寸（唯一的尺寸写入口）+ `buffer-add-panel!` |
-| 会话 | `editor/session.rkt` | 显式合并的交互封装（镜像导航 / 程序写） |
-| 使用层 | `editor.rkt` | 意图名再导出（`rename-out` + 精选） |
+| 公开 API | `api/{value,buffer,view,panel,render}.rkt` | 按能力拆分的稳定对外层；实现模块不直接暴露给宿主 |
 
-**依赖方向**：`text ← view ← editor ← editor.rkt`；`view/*` 不依赖 `editor/*`。
+**依赖方向**：`text ← view ← editor ← api/*`；`view/*` 不依赖 `editor/*`。
+
+## 公开 API 分层
+
+`api/` 是唯一对外使用层，按能力拆成五个模块：
+
+| 模块 | 内容 |
+|---|---|
+| `api/value.rkt` | 纯值：point / range / selection(s) / change / rect |
+| `api/buffer.rkt` | buffer 生命周期、编辑提交、历史、face、文本与 face 查询、版本 token、后台 face target |
+| `api/view.rkt` | view 生命周期、选区导航、视口操作与查询 |
+| `api/panel.rkt` | panel 值 / 值变换 / 命中 / 导航 / 同步 / panel↔文档坐标 |
+| `api/render.rkt` | screen / piece 值、全量与增量渲染、焦点光标定位 |
+
+约定：
+
+- 对外只 require `api/*`；内部实现模块（`text/*`、`view/*`、`editor/*`）不属于公开面。
+- 不再使用单一 `editor.rkt` 聚合所有 200+ 名字；不同消费者只拿自己需要的能力。
+- 实现函数直接使用公开意图名（如 `view-scroll-to-point!`），不再靠 `rename-out` 改词序。
+- `buffer-version` 是 opaque token；document / history / edit-op 的内部结构对外不可见。
+- `buffer-face-target` 给后台 worker 一个窄而稳定的整轨写入目标，不暴露 document 对象。
 
 ## panel（显示单位）
 
@@ -101,7 +122,7 @@ screen-patch(old, new) → piece（render / selection）
 
 ## 合并与写入口
 
-- 文本提交返回 `#f | (listof change)`（`#f` = 拒绝，`'()` = 无变更）；`buffer-edit!` 每次调用 = 一个新撤销步。
-- 合成一步：程序用 `buffer-with-undo-step`，交互用 `session-edit!`（见 `temp/README.md` 与 `temp/COVERAGE.md`）。
+- 文本提交返回 `#f | (listof change)`（`#f` = 整 buffer 只读拒绝，`'()` = 无变更）；`buffer-edit!` 每次调用 = 一个新撤销步。
+- 合成一步：用 `buffer-begin-undo-step!` / `buffer-end-undo-step!` 或 `buffer-with-undo-step`。
 - 视图尺寸只经 `panels-sync!`（不要直接 `view-resize!`，那是内部写口）。
 - panel 没有 `panel-*!`：位置 / 大小 / view / 边框 / 深度 / face / 权重都走 `editor/panel-ops.rkt` 的 `panel-with-*`（纯），宿主替换自己的 panel 列表项；面板的增删 / 去重 / 身份仍由宿主记。

@@ -22,6 +22,7 @@
          (struct-out workspace)
          workspace-empty
          workspace-set-doc
+         workspace-set-entry
          workspace-set-analysis
          workspace-apply-changes
          workspace-reanalyze-entry
@@ -97,6 +98,11 @@
 ;; workspace-set-doc : ws id path text [#:version v] -> workspace
 ;;
 ;; 安装 worker 已经算好的 analysis；不重新 parse。
+(define (workspace-set-entry ws entry)
+  (workspace (hash-set (workspace-docs ws)
+                       (document-entry-id entry)
+                       entry)))
+
 (define (workspace-set-analysis ws id path text version analysis)
   (workspace
    (hash-set (workspace-docs ws) id
@@ -248,7 +254,7 @@
 
 ;; 递归解析 provide / all-from-out。
 ;; stack 防止 a.rkt ↔ b.rkt 的循环 require 无限递归。
-(define (export-names ws id stack)
+(define (export-names ws id stack [cache #f])
   (cond
     [(memv id stack) '()]
     [else
@@ -258,13 +264,13 @@
        [else
         (define stack* (cons id stack))
         (define resolver
-          (λ (spec) (resolve-spec-exports ws e spec stack*)))
+          (λ (spec) (resolve-spec-exports ws e spec stack* cache)))
         (with-handlers ([exn:fail? (lambda (_) '())])
           (provides-of-forms* (module-analysis-forms (document-entry-analysis e))
                               #:module-exports resolver))])]))
 
 ;; spec -> (listof string)。优先使用 workspace 里的打开文档；否则退回磁盘模块。
-(define (resolve-spec-exports ws e spec stack)
+(define (resolve-spec-exports ws e spec stack [cache #f])
   (define base-dir (entry-base-dir e))
   (define open (workspace-open-texts ws))
   (with-handlers ([exn:fail? (lambda (_) '())])
@@ -274,18 +280,18 @@
        (define path (path->complete-path (string->path spec) base-dir))
        (define id (path->doc-id ws path))
        (cond
-         [id (export-names ws id stack)]
-         [else (spec-names spec base-dir open)])]
+         [id (export-names ws id stack cache)]
+         [else (spec-names spec base-dir open cache)])]
       ;; 包装器 / 模块路径：交给 pool；pool 对打开中的本地文件会读 open 文本。
-      [else (spec-names spec base-dir open)])))
+      [else (spec-names spec base-dir open cache)])))
 
-(define (workspace-export-names ws id)
-  (distinct-strings (export-names ws id '())))
+(define (workspace-export-names ws id [cache #f])
+  (distinct-strings (export-names ws id '() cache)))
 
 ;; 当前文档从 require / #lang 拿到哪些名字。
 ;; 直接 require 的字符串文件走 workspace 的 analysis 缓存；
 ;; 其它模块（集合 / lib / 包装器）交给 pool。
-(define (workspace-imported-names ws id)
+(define (workspace-imported-names ws id [cache #f])
   (define e (workspace-doc ws id))
   (cond
     [(not e) '()]
@@ -295,7 +301,7 @@
      (distinct-strings
       (append* (for/list ([spec (in-list specs)])
                  (with-handlers ([exn:fail? (lambda (_) '())])
-                   (resolve-spec-exports ws e spec '())))))]))
+                   (resolve-spec-exports ws e spec '() cache)))))]))
 
 (define (distinct-strings ss)
   (define seen (make-hash))

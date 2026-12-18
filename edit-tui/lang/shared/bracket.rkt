@@ -20,6 +20,8 @@
          generic-bracket-edit*/lines
          generic-bracket-pair-map
          generic-bracket-pair-map/lines
+         generic-bracket-pair-map/roles
+         generic-bracket-find-pair
          generic-bracket-stack-after-lines
          generic-bracket-role-at
          generic-bracket-position-at-focus
@@ -307,6 +309,124 @@
 (define (generic-bracket-pair-map/lines lines)
   (define state (generic-bracket-open-lines lines))
   (roles->pair-map lines (generic-bracket-state-bracket-roles state)))
+
+
+;; 只有针对 bpos 的配对查找：不构建全文件 pair map。
+;; open focus 向后扫到配对 close；close focus 从文首扫到 focus 并维护栈。
+(define bracket-char-rx #rx"[]()[{}]")
+
+(define (line-bracket-positions line roles)
+  (define n (min (string-length line) (vector-length roles)))
+  (for/list ([r (in-list (regexp-match-positions* bracket-char-rx line))]
+             #:do [(define c (car r))]
+             #:when (and (< c n)
+                         (generic-bracket-char-role? (vector-ref roles c))))
+    c))
+
+(define (generic-bracket-find-pair lines roles-vec focus)
+  (define bpos (generic-bracket-position-at-focus roles-vec focus))
+  (cond
+    [(not bpos) #f]
+    [else
+     (define linev (if (vector? lines) lines (list->vector lines)))
+     (define n (vector-length linev))
+     (define ln (car bpos))
+     (define col (cdr bpos))
+     (cond
+       [(>= ln n) #f]
+       [else
+        (define line (vector-ref linev ln))
+        (cond
+          [(>= col (string-length line)) #f]
+          [else
+           (define ch (string-ref line col))
+           (define roles-line
+             (and (< ln (vector-length roles-vec)) (vector-ref roles-vec ln)))
+           (cond
+             [(or (not roles-line)
+                  (not (and (< col (vector-length roles-line))
+                            (generic-bracket-char-role? (vector-ref roles-line col)))))
+              #f]
+             [(open-bracket? ch)
+              ;; 从 focus 后开始向前找配对 close
+              (let loop-lines ([l ln] [start-col (add1 col)] [stack (list ch)])
+                (cond
+                  [(>= l n) #f]
+                  [else
+                   (define line* (vector-ref linev l))
+                   (define rl (and (< l (vector-length roles-vec))
+                                   (vector-ref roles-vec l)))
+                   (define positions (if rl (line-bracket-positions line* rl) '()))
+                   (define res
+                     (let loop-pos ([ps positions] [st stack] [found #f])
+                       (cond
+                         [(or found (null? ps)) (cons st found)]
+                         [else
+                          (define c (car ps))
+                          (cond
+                            [(and (= l ln) (<= c col))
+                             (loop-pos (cdr ps) st #f)]
+                            [else
+                             (define chr (string-ref line* c))
+                             (cond
+                               [(open-bracket? chr)
+                                (loop-pos (cdr ps) (cons chr st) #f)]
+                               [(close-bracket? chr)
+                                (cond
+                                  [(and (pair? st) (bracket-pair? (car st) chr))
+                                   (define st* (cdr st))
+                                   (if (null? st*)
+                                       (cons st (cons l c))
+                                       (loop-pos (cdr ps) st* #f))]
+                                  [else (loop-pos (cdr ps) st #f)])]
+                               [else (loop-pos (cdr ps) st #f)])])])))
+                   (define st* (car res))
+                   (define found (cdr res))
+                   (if found found (loop-lines (add1 l) 0 st*))]))]
+             [(close-bracket? ch)
+              ;; 从文首扫到 focus；严格栈匹配
+              (let loop-lines ([l 0] [stack '()])
+                (cond
+                  [(> l ln) #f]
+                  [else
+                   (define line* (vector-ref linev l))
+                   (define rl (and (< l (vector-length roles-vec))
+                                   (vector-ref roles-vec l)))
+                   (define positions (if rl (line-bracket-positions line* rl) '()))
+                   (define res
+                     (let loop-pos ([ps positions] [st stack])
+                       (cond
+                         [(null? ps)
+                          (if (= l ln) (cons st #f) (cons st 'next-line))]
+                         [else
+                          (define c (car ps))
+                          (cond
+                            [(and (= l ln) (> c col))
+                             (cons st #f)]
+                            [else
+                             (define pos (cons l c))
+                             (define chr (string-ref line* c))
+                             (cond
+                               [(open-bracket? chr)
+                                (loop-pos (cdr ps) (cons (cons pos chr) st))]
+                               [(close-bracket? chr)
+                                (define matched?
+                                  (and (pair? st) (bracket-pair? (cdar st) chr)))
+                                (define st* (if matched? (cdr st) st))
+                                (cond
+                                  [(and (= l ln) (= c col))
+                                   (cons st (and matched? (caar st)))]
+                                  [else (loop-pos (cdr ps) st*)])]
+                               [else (loop-pos (cdr ps) st)])])])))
+                   (define st* (car res))
+                   (define found (cdr res))
+                   (cond
+                     [(equal? found 'next-line) (loop-lines (add1 l) st*)]
+                     [else found])]))]
+             [else #f])])])]))
+
+(define (generic-bracket-pair-map/roles lines roles-vec)
+  (roles->pair-map lines roles-vec))
 
 (define (generic-bracket-pair-map text)
   (generic-bracket-pair-map/lines (split-lines text)))

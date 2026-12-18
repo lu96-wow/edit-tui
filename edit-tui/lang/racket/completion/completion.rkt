@@ -161,6 +161,13 @@
 
 ;;; ════════════════ 候选池 ════════════════
 
+(define (cache-get cache key make)
+  (if (not cache)
+      (make)
+      (if (hash-has-key? cache key)
+          (hash-ref cache key)
+          (let ([v (make)]) (hash-set! cache key v) v))))
+
 (define (distinct-strings ss)
   (define seen (make-hash))
   (reverse
@@ -194,24 +201,24 @@
               (hash-keys keyword-categories)))]))
 
 ;; 慢：require / #lang 引入的模块导出名。
-(define (completion-required-pool ctx)
+(define (completion-required-pool ctx [cache #f])
   (define ws (completion-context-workspace ctx))
   (define id (completion-context-id ctx))
   (cond
     [(and ws id)
      ;; 跨 buffer：直接 require 的本地文件用 workspace 缓存，而不是重新 parse。
-     (workspace-imported-names ws id)]
+     (workspace-imported-names ws id cache)]
     [else
      (define specs (completion-context-specs ctx))
      (define base-dir (completion-context-base-dir ctx))
      (define open (completion-context-open ctx))
      (distinct-strings
       (append* (for/list ([s (in-list specs)])
-                 (spec-names s base-dir open))))]))
+                 (spec-names s base-dir open cache))))]))
 
-(define (completion-pool ctx)
+(define (completion-pool ctx [cache #f])
   (distinct-strings
-   (append (completion-required-pool ctx) (completion-local-pool ctx))))
+   (append (completion-required-pool ctx cache) (completion-local-pool ctx))))
 
 ;;; ════════════════ 过滤 / 排序 ════════════════
 
@@ -231,16 +238,30 @@
                 [(> (string-length a) (string-length b)) #f]
                 [else (string<? a b)]))))
 
-(define (completion-candidates ctx prefix)
-  (completion-rank (completion-filter (completion-pool ctx) prefix)))
+;; 完全等于 prefix 的候选取最后：默认选中真正的补全候选，避免文档面板
+;; 只跟着刚输入的半截前缀跳。
+(define (exact-prefix-last cands prefix)
+  (define (exact? x) (string=? x prefix))
+  (append (filter (lambda (x) (not (exact? x))) cands)
+          (filter exact? cands)))
+
+(define (completion-candidates ctx prefix [cache #f])
+  (exact-prefix-last
+   (completion-rank (completion-filter (completion-pool ctx cache) prefix))
+   prefix))
 
 ;; 只从本地池取（不加载模块），给需要快速首屏的调用方。
 (define (completion-candidates/local ctx prefix)
-  (completion-rank (completion-filter (completion-local-pool ctx) prefix)))
+  (exact-prefix-last
+   (completion-rank (completion-filter (completion-local-pool ctx) prefix))
+   prefix))
 
 ;; 只从 require / #lang 的导出取。
-(define (completion-candidates/required ctx prefix)
-  (completion-rank (completion-filter (completion-required-pool ctx) prefix)))
+(define (completion-candidates/required ctx prefix [cache #f])
+  (exact-prefix-last
+   (completion-rank
+    (completion-filter (completion-required-pool ctx cache) prefix))
+   prefix))
 
 ;; 候选已经包含 prefix；接受时只插入后缀。
 (define (completion-insert-text candidate prefix)
@@ -330,8 +351,8 @@
   (or (lang-context? text line col)
       (require-context? text line col)))
 
-(define (module-path-pool)
-  (force module-paths))
+(define (module-path-pool [cache #f])
+  (cache-get cache 'module-paths module-paths))
 
 ;;; ---------- require 字符串里的本地模块路径 ----------
 
@@ -402,7 +423,8 @@
                        #:open [open (hash)]
                        #:workspace [ws #f]
                        #:id [id #f]
-                       #:local-only? [local-only? #f])
+                       #:local-only? [local-only? #f]
+                       #:cache [cache #f])
   (cond
     [(module-path-context? text line col)
      (define prefix (completion-prefix text line col))
@@ -410,7 +432,7 @@
        [(require-string-context? text line col)
         (local-module-candidates (base-dir-of path) open prefix)]
        [else
-        (completion-filter (module-path-pool) prefix)])]
+        (completion-filter (module-path-pool cache) prefix)])]
     [else
      (define ctx (make-completion-context path text
                                          #:open open
@@ -421,5 +443,5 @@
          (let ([prefix (completion-prefix text line col)])
            (if local-only?
                (completion-candidates/local ctx prefix)
-               (completion-candidates ctx prefix)))
+               (completion-candidates ctx prefix cache)))
          '())]))
