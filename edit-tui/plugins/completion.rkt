@@ -27,6 +27,8 @@
                   make-completion-context
                   workspace-doc)
          "../api/state-codec.rkt"
+         "../config/completion/theme.rkt"
+         "../config/completion/help.rkt"
          "completion-display.rkt"
          (only-in "../api/lang/c.rkt"
                   c-completion-prefix c-completion-at c-include-context?
@@ -664,19 +666,8 @@
   (make-plugin
    #:id 'completion
    #:state (empty-cstate)
-   #:theme
-   (list
-    (list 'completion (style (rgb 200 200 200) #f '()))
-    (list 'completion-item (style (rgb 200 200 200) #f '()))
-    (list 'completion-selected (style (rgb 10 10 10) (rgb 120 180 240) '(bold))))
-   #:help-lines
-   (list
-    "Completion"
-    "  C-o              手动打开补全（Racket / C）"
-    "  Up / Down        移动候选"
-    "  Tab              下一个候选"
-    "  Enter            接受候选"
-    "  Esc / C-g        关闭补全")
+   #:theme completion-theme
+   #:help-lines completion-help-lines
    #:commands commands
    #:sync sync-completion
    #:overlays overlay-fn

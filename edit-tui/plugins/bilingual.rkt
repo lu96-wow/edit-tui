@@ -22,6 +22,8 @@
          "../api/doc.rkt"
          "../api/session.rkt"
          "bilingual-words.rkt"
+         "../config/bilingual/theme.rkt"
+         "../config/bilingual/help.rkt"
          (rename-in "../api/lang/bilingual.rkt"
                     [pair? bilingual-pair?])
          (only-in "../api/lang/bilingual.rkt"
@@ -1267,18 +1269,8 @@
   (make-plugin
    #:id 'bilingual
    #:state (encode-ps (make-bilingual-state))
-   #:theme
-   (list
-    (list 'bilingual-keyword (style (rgb 120 180 240) #f '()))
-    (list 'bilingual-control (style (rgb 230 150 180) #f '()))
-    (list 'bilingual-module (style (rgb 120 200 200) #f '()))
-    (list 'bilingual-function (style (rgb 190 220 140) #f '()))
-    (list 'bilingual-binding (style (rgb 235 190 110) #f '())))
-   #:help-lines
-   (list
-    "Bilingual"
-    "  M-l              双语：打开 / 聚焦 / 关闭 Racket buffer 的 mirror"
-    "  C-x t            手动全量翻译当前 bilingual pair")
+   #:theme bilingual-theme
+   #:help-lines bilingual-help-lines
    #:hooks
    (list
     (make-hook #:owner 'bilingual

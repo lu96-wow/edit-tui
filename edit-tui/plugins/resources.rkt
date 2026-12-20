@@ -10,7 +10,9 @@
          "../api/layout.rkt"
          "../api/session.rkt"
          "../api/display.rkt"
-         "../api/state-codec.rkt")
+         "../api/state-codec.rkt"
+         "../config/resources/theme.rkt"
+         "../config/resources/help.rkt")
 
 (provide make-resources-plugin)
 
@@ -119,22 +121,8 @@
   (make-plugin
    #:id 'resources
    #:state (state-make '())
-   #:theme
-   (list
-    (list 'resource-document (style (rgb 200 200 200) #f '()))
-    (list 'resource-view (style (rgb 140 160 190) #f '()))
-    (list 'resource-focus (style (rgb 120 210 130) #f '(bold)))
-    (list 'resource-pending (style (rgb 230 160 90) #f '(bold))))
-   #:help-lines
-   (list
-    "resources panel"
-    "  行含义：buffer 行显示 path / name + dirty *；view 行缩进显示 \"view N\""
-    "  Enter            聚焦 buffer 的第一个 view / 选中的 view"
-    "                   已挂载直接聚焦；detached 进入 placement，选目标 editor 后 Enter 放入"
-    "  C-v n            为当前行所属 buffer 新建 view"
-    "  C-v d            删除选中的 view（buffer 行上提示先选 view）"
-    "  C-f d            关闭当前行所属文件（dirty 需确认）"
-    "  C-r              刷新提示（列表随编辑自动同步）")
+   #:theme resources-theme
+   #:help-lines resources-help-lines
    #:command-scope 'resources
    #:display-scopes (list (list 'main 'resources))
    #:commands

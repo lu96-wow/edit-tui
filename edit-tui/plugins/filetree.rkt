@@ -18,7 +18,9 @@
          "../api/session.rkt"
          "../api/state-codec.rkt"
          "../api/resource.rkt"
-         "../api/fs.rkt")
+         "../api/fs.rkt"
+         "../config/filetree/theme.rkt"
+         "../config/filetree/help.rkt")
 
 (provide make-filetree-plugin
          filetree-plugin-state?
@@ -857,25 +859,8 @@
                  (input-submit-create caps world ps payload 'dir)))
          (cons 'filetree-rename input-submit-rename)
          (cons 'filetree-delete-confirm input-submit-delete))
-   #:theme
-   (list
-    (list 'filetree-root (style (rgb 200 200 200) #f '(bold)))
-    (list 'filetree-dir (style (rgb 120 180 240) #f '(bold)))
-    (list 'filetree-open (style (rgb 120 210 130) #f '()))
-    (list 'filetree-file (style (rgb 200 200 200) #f '())))
-   #:help-lines
-   (list
-    "filetree"
-    "  Enter            打开文件 / 展开目录"
-    "  C-r / C-f l      刷新"
-    "  C-h              显 / 隐 dotfile"
-    "  C-f s            递归查找"
-    "  Esc              清除查找会话"
-    "  C-up / C-down    上一个 / 下一个查找结果"
-    "  C-f n            新建文件"
-    "  C-f C-f n        新建目录"
-    "  C-f r            重命名"
-    "  C-f d            删除文件 / 目录")
+   #:theme filetree-theme
+   #:help-lines filetree-help-lines
    #:services (list (make-filetree-scan-service hidden-entry?)
                     (make-filetree-search-service hidden-entry?))
    #:sync sync-filetree

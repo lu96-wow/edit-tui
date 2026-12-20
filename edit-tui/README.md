@@ -71,7 +71,10 @@ racket edit-tui/edit.rkt [文件或目录]
   overlay 作为额外 core panel 叠加；输出 render / selection 增量 pieces。
 - `render/paint.rkt`（纯）：pieces + screen -> paint ops
   `(clear) | (draw row col text attr) | (cursor row col) | (cursor-hide)`。
-- `config/theme.rkt`（纯）：默认 theme 数据；`host/render.rkt` 安装 tui 样式并把
+- `config/`（纯数据）：按分支组织独立配置文件——`config/theme/*.rkt` 基础配色、
+  `config/core/help.rkt` 核心帮助、`config/<feature>/theme.rkt` + `help.rkt` +
+  `text.rkt` 各功能（doc / filetree / completion / resources / bilingual）的颜色与文本；
+  `config/theme.rkt` / `config/help.rkt` 只做聚合。`host/render.rkt` 安装 tui 样式并把
   face / overlay attr 翻译为带颜色 / 属性的终端 bytes。
 - `host/tui.rkt`：冷启动 / resize 时 clear + 全量，其余写增量 paint bytes；
   通过 `tui:on-source` 接收异步 job / timer / io 事件并重绘。

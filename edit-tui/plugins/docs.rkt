@@ -21,6 +21,9 @@
          "../api/runtime.rkt"
          "docs-model.rkt"
          "docs-bracket.rkt"
+         "../config/doc/theme.rkt"
+         "../config/doc/help.rkt"
+         "../config/doc/text.rkt"
          (only-in "../api/lang/racket.rkt"
                   make-completion-context
                   completion-context-specs completion-context-base-dir
@@ -81,9 +84,9 @@
   (define snippet (docs-local-snippet text name ws id mode))
   (cond
     [snippet
-     (append (list (format "~a" name) "── 本地定义 ──")
+     (append (list (format "~a" name) docs-local-def-header)
              (snippet->lines snippet))]
-    [else (list (format "~a" name) "── 文档 ──" "(loading…)")]))
+    [else (list (format "~a" name) docs-doc-header docs-loading-text)]))
 
 ;;; ════════════════ docs service（在 shell worker 中执行） ════════════════
 
@@ -103,35 +106,35 @@
     (with-handlers ([exn:fail? (lambda (_) #f)])
       (file-exists? (build-path d "blueboxes.rktd"))))
   (append
-   (list "Racket 文档目录：")
+   (list docs-env-header)
    (if (null? dirs)
-       (list "  （空）")
+       (list docs-env-empty)
        (for/list ([d (in-list dirs)])
-         (format "  ~a ~a" d (if (directory-exists? d) "存在" "缺失"))))
-   (list (format "blueboxes.rktd：~a"
+         (format "  ~a ~a" d (if (directory-exists? d) docs-env-exists docs-env-missing))))
+   (list (format docs-env-blueboxes
                  (if (for/or ([d (in-list dirs)]) (has-blueboxes? d))
-                     "存在"
-                     "缺失")))
+                     docs-env-exists
+                     docs-env-missing)))
    (if (termux?)
-       (list "Termux：确认 Racket 包装了文档；C 文档需要 man + man-pages。")
+       (list docs-env-termux)
        '())
-   (list "若文档目录存在但索引缺失：raco setup --doc-index --pkgs <pkg>")))
+   (list docs-env-index-hint)))
 
 (define (missing-docs-lines ctx binding mods)
   (cond
     [(and binding (local-binding? binding))
-     (list "── 文档 ──"
-           "这是本地文件里的定义；没有可查询的库文档。")]
+     (list docs-doc-header
+           docs-missing-local-line)]
     [(not ctx)
-     (list "── 文档 ──"
-           "无法解析当前文件的 #lang / require 上下文。")]
+     (list docs-doc-header
+           docs-missing-context-line)]
     [(null? mods)
-     (list "── 文档 ──"
-           "没有找到可查询的模块（缺少 #lang / require）。")]
+     (list docs-doc-header
+           docs-missing-modules-line)]
     [else
      (append
-      (list "── 文档 ──"
-            "没有找到这个标识符的库文档。")
+      (list docs-doc-header
+            docs-missing-identifier-line)
       (doc-env-diagnostic-lines))]))
 
 (define (doc-modules ctx binding)
@@ -188,10 +191,10 @@
      (append
       (list (format "~a" name))
       (if local
-          (cons "── 本地定义 ──" (snippet->lines local))
+          (cons docs-local-def-header (snippet->lines local))
           '())
       (if d
-          (cons "── 文档 ──"
+          (cons docs-doc-header
                 (string-split (string-trim (doc->text d)) "\n"))
           (missing-docs-lines ctx binding mods)))]))
 
@@ -231,7 +234,7 @@
 
 (define (reset-docs-cursor! caps world st)
   (define-values (world* disp)
-    (display-ensure! world 'docs 'main #:name "*docs*"))
+    (display-ensure! world 'docs 'main #:name docs-buffer-name))
   (define vid (q-display-view-id world* (q-display-id-for world* 'docs 'main)))
   (cond
     [(not vid) (values world* '())]
@@ -297,7 +300,7 @@
                   (let ([cur-name (docs-state-name st0)])
                     (and cur-name
                          (string=? (format "~a" cur-name) source-name-string)
-                         (not (equal? (docs-state-lines st0) '("No docs yet")))))))
+                         (not (equal? (docs-state-lines st0) (list docs-empty-text)))))))
            (define st1
              (cond
                [block-display? (docs-state-clear-pending st0)]
@@ -346,7 +349,7 @@
                     (identifier-at-mode focus-text line col mode)))
   (if name
       (show-name caps world ps name #:force? #t)
-      (values (flash world "docs: no identifier") ps '())))
+      (values (flash world docs-flash-no-identifier) ps '())))
 
 (define (bracket-word-command caps world ps)
   (define st (decode-ps ps))
@@ -361,9 +364,9 @@
                       (bracket-word-at focus-text mode line col)))
      (cond
        [(not hit)
-        (values (flash world "docs: no bracket word") ps '())]
+        (values (flash world docs-flash-no-bracket-word) ps '())]
        [(not (world-pane-visible? world (docs-state-pane-id st)))
-        (values (flash world "docs: hidden") ps '())]
+        (values (flash world docs-flash-hidden) ps '())]
        [else
         (define word (bracket-word-word hit))
         (define-values (w1 ps1 fx1)
@@ -380,7 +383,7 @@
   (cond
     [(not st) (values world ps '())]
     [(not (docs-current-entry st))
-     (values (flash world "docs: no doc history") ps '())]
+     (values (flash world docs-flash-no-history) ps '())]
     [else
      (define-values (st* changed?) (docs-history-step st step))
      (cond
@@ -388,7 +391,7 @@
         (define-values (w1 fx1) (reset-docs-cursor! caps world st*))
         (values w1 (encode-ps st*) fx1)]
        [else
-        (values (flash world (if (negative? step) "docs: first doc" "docs: last doc"))
+        (values (flash world (if (negative? step) docs-flash-first docs-flash-last))
                 ps '())])]))
 
 (define (lock-docs-command caps world ps)
@@ -399,9 +402,9 @@
      (define-values (st* ok? locked?) (docs-history-toggle-lock st))
      (cond
        [(not ok?)
-        (values (flash world "docs: no doc to lock") ps '())]
+        (values (flash world docs-flash-no-lock) ps '())]
        [else
-        (values (flash world (if locked? "docs: locked" "docs: unlocked"))
+        (values (flash world (if locked? docs-flash-locked docs-flash-unlocked))
                 (encode-ps st*)
                 '())])]))
 
@@ -444,9 +447,9 @@
                           (docs-state-name st) ""))
      (define msg
        (if (job-error? result)
-           (format "文档查询失败：~a" (job-error-message result))
-           "文档查询失败：结果格式无效"))
-     (define failure-lines (list err-name "── 文档 ──" msg))
+           (format (string-append docs-job-fail-prefix "~a") (job-error-message result))
+           docs-job-fail-invalid))
+     (define failure-lines (list err-name docs-doc-header msg))
      (handle-query-failure caps world st failure-lines)]
     [(docs-result-missing? result)
      (handle-query-failure caps world st result)]
@@ -499,7 +502,7 @@
     [(not st0) (values world ps '())]
     [else
      (define-values (world* disp)
-       (display-ensure! world 'docs 'main #:name "*docs*"))
+       (display-ensure! world 'docs 'main #:name docs-buffer-name))
      (define st1 (prune-auto-locks world* st0))
      (define ps1 (if (equal? st1 st0) ps (encode-ps st1)))
      (cond
@@ -542,20 +545,8 @@
   (make-plugin
    #:id 'docs
    #:state (docs-state->sexpr (empty-docs-state pane-id))
-   #:theme
-   (list
-    (list 'docs-title (style (rgb 120 210 130) #f '(bold)))
-    (list 'docs-dim (style (rgb 140 150 165) #f '()))
-    (list 'docs-body (style (rgb 200 200 200) #f '())))
-   #:help-lines
-   (list
-    "Docs"
-    "  C-x d            显 / 隐 docs pane"
-    "  M-d              查看光标处标识符文档"
-    "  C-d w            查询当前光标词的文档"
-    "  C-d left / right 文档 FIFO 历史前 / 后切换"
-    "  C-d l            锁定 / 解锁当前文档"
-    "  C-d f            查询当前括号内第一个词并锁定")
+   #:theme docs-theme
+   #:help-lines docs-help-lines
    #:command-scope 'global
    #:display-scopes (list (list 'main 'docs))
    #:commands

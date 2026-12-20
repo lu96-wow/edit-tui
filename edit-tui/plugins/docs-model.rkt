@@ -1,6 +1,7 @@
 #lang racket
 
-(require racket/string)
+(require racket/string
+         "../config/doc/text.rkt")
 
 ;;; edit-tui/plugins/docs-model.rkt —— docs 面板状态与 FIFO 文档队列（纯）
 ;;;
@@ -82,7 +83,7 @@
 
 (define (empty-docs-state pane-id)
   (docs-state pane-id
-              (list "No docs yet")
+              (list docs-empty-text)
               (list 'docs-dim)
               #f
               #f
@@ -111,7 +112,7 @@
   (for/list ([line (in-list lines)] [i (in-naturals)])
     (cond
       [(zero? i) 'docs-title]
-      [(or (string-prefix? line "──") (string=? line "No docs yet")) 'docs-dim]
+      [(or (string-prefix? line "──") (string=? line docs-empty-text)) 'docs-dim]
       [else 'docs-body])))
 
 (define (make-docs-entry lines)
@@ -133,17 +134,17 @@
   (and (docs-state? ps)
        (or (docs-current-entry ps)
            (let ([lines (docs-state-lines ps)])
-             (and (pair? lines) (not (equal? lines '("No docs yet"))))))))
+             (and (pair? lines) (not (equal? lines (list docs-empty-text))))))))
 
 ;; 查询结果里只有“没找到/无法解析”，且没有本地定义时才视为失败。
 (define (docs-result-missing? lines)
   (and (list? lines)
        (andmap string? lines)
-       (not (member "── 本地定义 ──" lines))
-       (or (member "没有找到这个标识符的库文档。" lines)
-           (member "无法解析当前文件的 #lang / require 上下文。" lines)
-           (member "没有找到可查询的模块（缺少 #lang / require）。" lines)
-           (member "这是本地文件里的定义；没有可查询的库文档。" lines)
+       (not (member docs-local-def-header lines))
+       (or (member docs-missing-identifier-line lines)
+           (member docs-missing-context-line lines)
+           (member docs-missing-modules-line lines)
+           (member docs-missing-local-line lines)
            (member "(no manual entry)" lines)
            (for/or ([l (in-list lines)])
              (regexp-match? #rx"没有找到 .* 的 C libc 手册页" l))
@@ -332,7 +333,7 @@
     (and (docs-state-pending-display? ps)
          (let ([pl (docs-state-pending-prev-lines ps)])
            (and (pair? pl)
-                (not (equal? pl '("No docs yet")))))))
+                (not (equal? pl (list docs-empty-text)))))))
   (cond
     [locked-display?
      (struct-copy docs-state ps
@@ -394,7 +395,7 @@
        [(not (loading-preview-lines? (docs-state-lines cleared))) cleared]
        [else
         (define name (or (docs-state-name cleared) ""))
-        (define lines (list name "── 文档 ──" "（查询失败）"))
+        (define lines (list name docs-doc-header docs-query-failed-text))
         (define faces (docs-faces lines))
         (struct-copy docs-state cleared
                      [lines lines]

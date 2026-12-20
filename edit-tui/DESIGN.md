@@ -309,7 +309,7 @@ edit-tui/
   host/                 ; shell：TUI adapter、render 输出、effect interpreter、worker/线程、
                         ; fs/clock/channel、persist 文件读写
   app/                  ; bootstrap（纯初始 world + program）、main loop
-  config/               ; layout/theme/help 纯配置数据
+  config/               ; 纯配置数据：theme/ core/ doc/ filetree/ completion/ resources/ bilingual/ + layout/keymap
   test/                 ; 纯 step 测试、S-expr golden/roundtrip、effect script 测试
 ```
 
