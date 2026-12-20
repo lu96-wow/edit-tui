@@ -40,10 +40,7 @@
   #:transparent)
 
 (define (racket-doc? world did)
-  (or (eq? (q-doc-mode world did) 'racket)
-      (let ([first (q-doc-line world did 0)])
-        (and first
-             (regexp-match? #rx"^[ \t]*#lang[ \t]+racket" first)))))
+  (cc:racket-text-doc? world did))
 
 (define (state-entry ps did) (cc:color-state-ref ps did))
 

@@ -25,9 +25,12 @@
          color-entry-focus
          color-entry-current?
          doc-focus-info
+         racket-text-doc?
          role->face-layer
+         word-range-in-line
          word-range-at
          focus-suppress
+         focus-suppress-line
          bracket-match-roles
          bracket-match-roles/lines
          line->faces
@@ -71,6 +74,16 @@
   (define reqs (alist-remove (record-ref base 'requests '()) did))
   (make-record 'color-requests (list (cons 'schema 1) (cons 'requests (alist-sorted reqs)))))
 
+;; 无 resource 的临时文档（scratch / 未命名 buffer）按首行 #lang racket 识别为
+;; Racket；有 resource 时 mode 以 resource 为准，不能被内容覆盖。racket-color 与
+;; bracket-color 必须共用同一判定，保证同一 doc 只有一个 face writer。
+(define (racket-text-doc? world did)
+  (or (eq? (q-doc-mode world did) 'racket)
+      (and (not (q-resource-for-doc world did))
+           (let ([first (q-doc-line world did 0)])
+             (and first
+                  (regexp-match? #rx"^[ \t]*#lang[ \t]+racket" first))))))
+
 (define (doc-focus-info world did)
   (define vid (q-focus-view-id world))
   (define fdid (and vid (q-view-doc-id world vid)))
@@ -95,6 +108,30 @@
        (< i (vector-length roles))
        (vector-ref roles i)))
 
+;; 单行 word role 向量中，col 所在词的 [start,end) | #f。
+(define (word-range-in-line roles col)
+  (define n (vector-length roles))
+  (define idx
+    (cond
+      [(and (< col n) (vector-ref roles col)) col]
+      [(and (> col 0) (<= col n) (vector-ref roles (sub1 col))) (sub1 col)]
+      [else #f]))
+  (cond
+    [(not idx) #f]
+    [else
+     (define role (vector-ref roles idx))
+     (define start
+       (let loop ([i idx])
+         (if (and (> i 0) (equal? (vector-ref roles (sub1 i)) role))
+             (loop (sub1 i))
+             i)))
+     (define end
+       (let loop ([i (add1 idx)])
+         (if (and (< i n) (equal? (vector-ref roles i) role))
+             (loop (add1 i))
+             i)))
+     (cons start end)]))
+
 ;; 光标所在 symbol token 的 [start,end)。word-roles : vector line -> vector role|#f
 (define (word-range-at word-roles line col)
   (cond
@@ -102,33 +139,18 @@
          (>= line (vector-length word-roles)))
      #f]
     [else
-     (define roles (vector-ref word-roles line))
-     (define n (vector-length roles))
-     (define idx
-       (cond
-         [(and (< col n) (vector-ref roles col)) col]
-         [(and (> col 0) (<= col n) (vector-ref roles (sub1 col))) (sub1 col)]
-         [else #f]))
-     (cond
-       [(not idx) #f]
-       [else
-        (define role (vector-ref roles idx))
-        (define start
-          (let loop ([i idx])
-            (if (and (> i 0) (equal? (vector-ref roles (sub1 i)) role))
-                (loop (sub1 i))
-                i)))
-        (define end
-          (let loop ([i (add1 idx)])
-            (if (and (< i n) (equal? (vector-ref roles i) role))
-                (loop (add1 i))
-                i)))
-        (cons start end)])]))
+     (word-range-in-line (vector-ref word-roles line) col)]))
 
 ;; focus 在 doc 内时：返回 (cons line (cons start end)) | #f
 (define (focus-suppress word-roles focus)
   (and focus
        (let ([range (word-range-at word-roles (car focus) (cdr focus))])
+         (and range (cons (car focus) range)))))
+
+;; 只有焦点所在行的 word role 向量时直接算 suppress。
+(define (focus-suppress-line line-word-roles focus)
+  (and focus
+       (let ([range (word-range-in-line line-word-roles (cdr focus))])
          (and range (cons (car focus) range)))))
 
 ;; 光标在括号上时，返回 match role hash（line . col -> match role）| #f。

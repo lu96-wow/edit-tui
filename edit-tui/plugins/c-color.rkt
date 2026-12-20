@@ -1,6 +1,6 @@
 #lang racket
 
-;;; edit-tui/plugins/c-color.rkt —— C 语法 + 通用括号着色
+;;; edit-tui/plugins/c-color.rkt —— C 语法 + 通用括号 + 通用同词着色
 ;;;
 ;;; sync：c-color-edit*/lines + generic-bracket-edit*/lines 只重扫脏行；
 ;;; 缓存放 world.derived.face-cache（可重建，不进 snapshot）；写回带 base-version CAS。
@@ -21,7 +21,9 @@
                   generic-bracket-edit*/lines
                   generic-bracket-state-bracket-roles
                   generic-bracket-position-at-focus
-                  generic-bracket-pair-map/roles)
+                  generic-bracket-pair-map/roles
+                  generic-word-color-line
+                  generic-word-color-lines)
          (prefix-in cc: "color-common.rkt"))
 
 (provide c-color-plugin
@@ -57,38 +59,59 @@
   (values (cc:bracket-match-roles/lines bracket focus lines)
           text-version #f))
 
-(define (compute-track cs bstate match-roles)
+(define (line-at lines ln)
+  (and (exact-nonnegative-integer? ln)
+       (< ln (length lines))
+       (list-ref lines ln)))
+
+(define (focus-word-suppress lines focus)
+  (and focus
+       (let ([line (line-at lines (car focus))])
+         (and line
+              (cc:focus-suppress-line (generic-word-color-line line) focus)))))
+
+(define (compute-track lines cs bstate suppress match-roles)
   (define syntax (list->vector (c-color-syntax-roles cs)))
   (define bracket (generic-bracket-state-bracket-roles bstate))
-  (cc:faces-track syntax #f bracket #f match-roles))
+  (define word-lines (list->vector (generic-word-color-lines lines)))
+  (cc:faces-track syntax word-lines bracket suppress match-roles))
 
-(define (write-full-track! world did version cs bstate match-roles)
+(define (write-full-track! world did version lines cs bstate suppress match-roles)
   (define vid (first-view-id world did))
   (cond
     [(not vid) (values world #f version)]
     [else
-     (define track (compute-track cs bstate match-roles))
+     (define track (compute-track lines cs bstate suppress match-roles))
      (define-values (w1 accepted?)
        (world-set-view-face-track!
         world vid track
         #:base-version version
-        #:key (list 'c-color did version match-roles)))
+        #:key (list 'c-color did version suppress match-roles)))
      (values w1 accepted? (q-doc-version w1 did))]))
 
-(define (write-dirty-track! world did version cs bstate dirty match-roles)
+(define (write-dirty-track! world did version lines cs bstate dirty suppress match-roles)
   (define vid (first-view-id world did))
   (cond
     [(or (not vid) (null? dirty)) (values world #f version)]
     [else
      (define syntax (list->vector (c-color-syntax-roles cs)))
      (define bracket (generic-bracket-state-bracket-roles bstate))
-     (define lines
-       (cc:faces-dirty-lines syntax #f bracket #f match-roles dirty))
+     (define rows
+       (for/list ([ln (in-list dirty)]
+                  #:when (and (< ln (length lines))
+                              (< ln (vector-length syntax))
+                              (< ln (vector-length bracket))))
+         (define line (list-ref lines ln))
+         (cons ln (vector->list
+                   (cc:line->faces (vector-ref syntax ln)
+                                   (generic-word-color-line line)
+                                   (vector-ref bracket ln)
+                                   suppress match-roles ln)))))
      (define-values (w1 accepted?)
        (world-set-view-face-lines!
-        world vid lines
+        world vid rows
         #:base-version version
-        #:key (list 'c-color did version match-roles dirty)))
+        #:key (list 'c-color did version suppress match-roles dirty)))
      (values w1 accepted? (q-doc-version w1 did))]))
 
 ;;; ════════════════ sync ════════════════
@@ -123,8 +146,9 @@
               (generic-bracket-open-lines lines)))
         (define-values (match-roles pairs-version pairs)
           (match-info bstate focus lines version old-entry))
+        (define suppress (focus-word-suppress lines focus))
         (define-values (w1 accepted? post-version)
-          (write-full-track! world did version cs bstate match-roles))
+          (write-full-track! world did version lines cs bstate suppress match-roles))
         (define pairs-version*
           (if (equal? pairs-version version) post-version pairs-version))
         (define entry
@@ -229,12 +253,23 @@
      (define focus (cc:doc-focus-info world did))
      (define-values (match-roles pairs-version pairs)
        (match-info bstate focus lines version old-entry))
+     (define suppress (focus-word-suppress lines focus))
+     (define old-focus (and old-entry (c-entry-focus old-entry)))
+     (define dirty*
+       (cond
+         [(eq? dirty 'all) 'all]
+         [else
+          (sort (remove-duplicates
+                 (append dirty
+                         (if focus (list (car focus)) '())
+                         (if old-focus (list (car old-focus)) '())))
+                <)]))
      (define-values (w1 accepted? post-version)
        (cond
-         [(eq? dirty 'all)
-          (write-full-track! world did version cs bstate match-roles)]
-         [(pair? dirty)
-          (write-dirty-track! world did version cs bstate dirty match-roles)]
+         [(eq? dirty* 'all)
+          (write-full-track! world did version lines cs bstate suppress match-roles)]
+         [(pair? dirty*)
+          (write-dirty-track! world did version lines cs bstate dirty* suppress match-roles)]
          [else (values world #t version)]))
      (define pairs-version*
        (if (equal? pairs-version version) post-version pairs-version))
@@ -279,7 +314,8 @@
   (define bracket (generic-bracket-state-bracket-roles bstate))
   (define match-roles
     (cc:bracket-match-roles/lines bracket focus lines))
-  (define focus-lines (cc:focus-affected-lines #f match-roles))
+  (define suppress (focus-word-suppress lines focus))
+  (define focus-lines (cc:focus-affected-lines suppress match-roles))
   (define n (length lines))
   (define cache* (list text-version cs bstate token focus-lines))
   (cond
@@ -299,15 +335,20 @@
          ln))
      (define syntax (list->vector (c-color-syntax-roles cs)))
      (define pairs
-       (for/list ([lr (in-list
-                       (cc:faces-dirty-lines syntax #f bracket #f
-                                             match-roles changed-lines))])
-         (cons (car lr) (vector->list (cdr lr)))))
+       (for/list ([ln (in-list changed-lines)]
+                  #:when (and (< ln (vector-length syntax))
+                              (< ln (vector-length bracket))))
+         (define line (list-ref lines ln))
+         (cons ln (vector->list
+                   (cc:line->faces (vector-ref syntax ln)
+                                   (generic-word-color-line line)
+                                   (vector-ref bracket ln)
+                                   suppress match-roles ln)))))
      (cc:face-response token 'delta pairs cache*)]
     [else
      (cc:face-response
       token 'full
-      (cc:faces-track->rows (compute-track cs bstate match-roles))
+      (cc:faces-track->rows (compute-track lines cs bstate suppress match-roles))
       cache*)]))
 
 (define c-face-service
