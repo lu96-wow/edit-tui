@@ -22,7 +22,12 @@
          "../core/model/plugin.rkt"
          "../core/model/program.rkt"
          "../config/layout.rkt"
-         "../config/help.rkt"
+         "../rebuild/config/settings.rkt"
+         "../rebuild/messages/core.rkt"
+         "../rebuild/keymap/core.rkt"
+         "../rebuild/keymap/help.rkt"
+         "../rebuild/keymap/host.rkt"
+         "../rebuild/keymap/plugin.rkt"
          "../core/ops/session.rkt"
          "../core/ops/area.rkt"
          "../core/ops/projection.rkt"
@@ -33,6 +38,7 @@
 ;; 初始用户 buffer / view 为默认装配的第一个分配 id；显示面板一律按
 ;; display owner/key 查询（q-display-doc-id-for / q-display-view-id-for）。
 (define editor-doc-id 1) (define editor-vid 1)
+(define help-buffer-name "*help*")
 
 (define (bootstrap #:plugins [plugins '()]
                    #:workspace-root [workspace-root (resource-normalize-path (current-directory))]
@@ -42,10 +48,36 @@
                    #:initial-resource? [initial-resource? (not (string=? initial-name ""))]
                    #:screen [screen (rect 0 0 80 24)]
                    #:async? [async? #f]
+                   #:help-lines [help-lines #f]
+                   #:host-command-tables [host-command-tables #f]
+                   #:keymap-command-tables [keymap-command-tables #f]
+                   #:keymap-mode-tables [keymap-mode-tables #f]
+                   #:i18n [i18n #f]
                    #:services [services '()])
-  (define program (make-program #:plugins plugins #:services services))
-  (define help-full-text
-    (string-join (append help-core-lines (program-help-lines program)) "\n"))
+  ;; 默认从源码 config/ 装配 i18n / 有效 keymap / 命令表 / help；
+  ;; 显式传入的装配结果（edit.rkt / 测试）优先。
+  (define base-settings (load-settings))
+  (define plugin-ids (map plugin-spec-id plugins))
+  (define settings*
+    (hash-set base-settings 'plugins
+              (for/hash ([id (in-list (hash-keys (hash-ref base-settings 'plugins)))])
+                (values id (and (memq id plugin-ids) #t)))))
+  (define i18n* (or i18n (make-i18n settings*)))
+  (define-values (km* _km-warnings) (build-effective-keymap settings*))
+  (define host-tables*
+    (or host-command-tables (build-host-command-tables km*)))
+  (define keymap-tables*
+    (or keymap-command-tables (build-plugin-command-tables km*)))
+  (define mode-tables*
+    (or keymap-mode-tables (build-plugin-mode-tables km*)))
+  (define help-lines*
+    (or help-lines (generate-help-lines km* i18n*)))
+  (define program (make-program #:plugins plugins #:services services
+                                #:host-command-tables host-tables*
+                                #:keymap-command-tables keymap-tables*
+                                #:keymap-mode-tables mode-tables*
+                                #:i18n i18n*))
+  (define help-full-text (string-join help-lines* "\n"))
   ;; 1. 用户文档 + 默认 view：由 core store 顺序分配 id（editor = 1）。
   (define st0 empty-store)
   (define-values (ed-did st1) (store-alloc-doc-id st0))

@@ -1,7 +1,14 @@
 #lang racket
 
 (require racket/string
-         "../config/doc/text.rkt")
+         "../rebuild/messages/catalogs.rkt")
+
+(define docs-empty-text
+  (hash-ref (catalog-for-locale "en") 'docs.empty-text))
+(define docs-doc-header
+  (hash-ref (catalog-for-locale "en") 'docs.doc-header))
+(define docs-query-failed-text
+  (hash-ref (catalog-for-locale "en") 'docs.query.failed-text))
 
 ;;; edit-tui/plugins/docs-model.rkt —— docs 面板状态与 FIFO 文档队列（纯）
 ;;;
@@ -81,9 +88,32 @@
    synced-rev)    ; sync-docs! 已经写进 view 的 content-rev
   #:transparent)
 
-(define (empty-docs-state pane-id)
+
+(define (catalog-values-for key)
+  (for/list ([loc (in-list (hash-keys locale-catalogs))])
+    (define v (hash-ref (catalog-for-locale loc) key #f))
+    v))
+
+(define docs-empty-texts
+  (filter string? (catalog-values-for 'docs.empty-text)))
+(define docs-local-headers
+  (filter string? (catalog-values-for 'docs.local-def-header)))
+(define docs-missing-texts
+  (append
+   (filter string? (catalog-values-for 'docs.missing.local))
+   (filter string? (catalog-values-for 'docs.missing.context))
+   (filter string? (catalog-values-for 'docs.missing.modules))
+   (filter string? (catalog-values-for 'docs.missing.identifier))))
+
+(define (docs-empty-lines? lines)
+  (and (list? lines)
+       (= (length lines) 1)
+       (member (car lines) docs-empty-texts)
+       #t))
+
+(define (empty-docs-state pane-id [empty-text docs-empty-text])
   (docs-state pane-id
-              (list docs-empty-text)
+              (list empty-text)
               (list 'docs-dim)
               #f
               #f
@@ -112,7 +142,9 @@
   (for/list ([line (in-list lines)] [i (in-naturals)])
     (cond
       [(zero? i) 'docs-title]
-      [(or (string-prefix? line "──") (string=? line docs-empty-text)) 'docs-dim]
+      [(or (string-prefix? line "──")
+           (and (member line docs-empty-texts) #t))
+       'docs-dim]
       [else 'docs-body])))
 
 (define (make-docs-entry lines)
@@ -134,17 +166,15 @@
   (and (docs-state? ps)
        (or (docs-current-entry ps)
            (let ([lines (docs-state-lines ps)])
-             (and (pair? lines) (not (equal? lines (list docs-empty-text))))))))
+             (and (pair? lines) (not (docs-empty-lines? lines)))))))
 
 ;; 查询结果里只有“没找到/无法解析”，且没有本地定义时才视为失败。
+;; 判定使用所有已注册 locale 的固定文案，避免随当前语言变化失效。
 (define (docs-result-missing? lines)
   (and (list? lines)
        (andmap string? lines)
-       (not (member docs-local-def-header lines))
-       (or (member docs-missing-identifier-line lines)
-           (member docs-missing-context-line lines)
-           (member docs-missing-modules-line lines)
-           (member docs-missing-local-line lines)
+       (not (for/or ([h (in-list docs-local-headers)]) (member h lines)))
+       (or (for/or ([t* (in-list docs-missing-texts)]) (member t* lines))
            (member "(no manual entry)" lines)
            (for/or ([l (in-list lines)])
              (regexp-match? #rx"没有找到 .* 的 C libc 手册页" l))
@@ -333,7 +363,7 @@
     (and (docs-state-pending-display? ps)
          (let ([pl (docs-state-pending-prev-lines ps)])
            (and (pair? pl)
-                (not (equal? pl (list docs-empty-text)))))))
+                (not (docs-empty-lines? pl))))))
   (cond
     [locked-display?
      (struct-copy docs-state ps

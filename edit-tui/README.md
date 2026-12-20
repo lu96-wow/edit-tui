@@ -71,10 +71,9 @@ racket edit-tui/edit.rkt [文件或目录]
   overlay 作为额外 core panel 叠加；输出 render / selection 增量 pieces。
 - `render/paint.rkt`（纯）：pieces + screen -> paint ops
   `(clear) | (draw row col text attr) | (cursor row col) | (cursor-hide)`。
-- `config/`（纯数据）：按分支组织独立配置文件——`config/theme/*.rkt` 基础配色、
-  `config/core/help.rkt` 核心帮助、`config/<feature>/theme.rkt` + `help.rkt` +
-  `text.rkt` 各功能（doc / filetree / completion / resources / bilingual）的颜色与文本；
-  `config/theme.rkt` / `config/help.rkt` 只做聚合。`host/render.rkt` 安装 tui 样式并把
+- `config/`（纯数据/源码配置）：`config/settings.rktd` 总开关；`config/messages/{en,zh-CN}.rkt` 唯一文案 catalog；`config/keymap/<feature>.rktd` 声明命令绑定与多语言 help；
+  `config/theme/*.rkt` 与 `<feature>/theme.rkt` 颜色配置；`rebuild/` 中完成启动装配、
+  有效 keymap 构建、help 自动生成与插件过滤。`host/render.rkt` 安装 tui 样式并把
   face / overlay attr 翻译为带颜色 / 属性的终端 bytes。
 - `host/tui.rkt`：冷启动 / resize 时 clear + 全量，其余写增量 paint bytes；
   通过 `tui:on-source` 接收异步 job / timer / io 事件并重绘。
@@ -111,7 +110,8 @@ racket edit-tui/edit.rkt [文件或目录]
 - completion：停顿 600ms 后自动弹出（继续输入会立即收起）、`C-o`、workspace/require 候选、C `#include` 空 prefix、
   popup 几何与宽字符截断、docs/show 联动、accept suffix + suppress-next；支持通过
   插件 `doc-binding` 扩展绑定对翻译文档补全（候选按 mirror 词形翻译/过滤）。
-- bilingual：默认翻译表 + 动态词典、源/镜像双向翻译、debounce + translate /
+- bilingual：语言包（`lang/racket/bilingual/data/<target-language>.rktd`，按 settings
+  `translation.target-language` 选择）+ 动态词典、源/镜像双向翻译、debounce + translate /
   translate-edit / retranslate / word job、viewport 同步、detach/reattach、关闭清理；
   为 mirror 注册独立 `doc-binding`（source did / mode / 双向词映射）。
 - color/face：sync dirty-line 增量重算（缓存放 `world.derived.face-cache`，可重建、不进 snapshot）

@@ -788,7 +788,7 @@ capability，返回新的 world/ps/effects。插件状态由 runner 按 owner �
 
 ---
 
-## 11. 当前实现进度（Phase 4 完成 + Phase 5/6 首批）
+## 11. 当前实现进度（Phase 4/5/6 完成）
 
 已按本方案在 `edit-tui/` 落地纯 world + S-expr codec + step/effects 架构；
 `edit-tui-test/` 已恢复并覆盖 roundtrip / edit+hooks / workflow+io-result /
@@ -812,7 +812,12 @@ capability，返回新的 world/ps/effects。插件状态由 runner 按 owner �
 - Phase 6 异步：`host/runtime.rkt` 落地 job worker 线程池、IO worker、timer runtime、
   幂等派发与单一 event-channel；`host/tui.rkt` 不再阻塞执行 job/IO；同步
   `host/effects.rkt` 保留同一协议用于 headless / mock 测试。
-- 测试：新增 render theme/attr、paint ops、异步 job/timer/IO、async workspace
-  timer→job→CAS 端到端用例。
-- 下一阶段：完整语言服务（跨 buffer 补全/docs/man）、真实 AST workspace 分析、
-  完整 docs/completion/bilingual 行为、旧行为全量 parity 迁移与入口切换。
+- 测试：render theme/attr、paint ops、异步 job/timer/IO、async workspace
+  timer→job→CAS 端到端用例，以及 rebuild 配置 / keymap / i18n / 插件按键装配测试。
+- Phase 6 parity / 切换：旧 `edit-tui/` 已移除，`edit.rkt` 是唯一运行入口；
+  rebuild 从 `config/`（settings / keymap / messages / theme）装配，插件命令统一走
+  named-command + 有效 keymap，help 由 keymap + locale 生成。
+- 兼容回退清理：旧静态 help / 插件内置命令表 / 无 i18n 文案 fallback 已删除；
+  所有 UI 文案来自 `config/messages/`。
+- bilingual 翻译器按语言包组织（`data/<target-language>.rktd` + language-pack registry），
+  settings 的 `translation.target-language` 决定装配哪个翻译器。

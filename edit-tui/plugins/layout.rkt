@@ -27,35 +27,31 @@
   (define-values (w* fx) (world-cycle-editor-view! caps w -1))
   (values w* ps fx))
 
-(define resize-mode-table
-  (keys
-   [(key 'left) (resize-command 'left)]
-   [(key 'right) (resize-command 'right)]
-   [(key 'up) (resize-command 'up)]
-   [(key 'down) (resize-command 'down)]
-   [(key 'b 'ctrl) (mode-exit-command)]
-   [(key 'escape) (mode-exit-command)]))
 
-(define layout-command-table
-  (keys
-   [(key 'w 'ctrl) (key 'left) (split-command 'left)]
-   [(key 'w 'ctrl) (key 'right) (split-command 'right)]
-   [(key 'w 'ctrl) (key 'up) (split-command 'up)]
-   [(key 'w 'ctrl) (key 'down) (split-command 'down)]
-   [(key 'w 'ctrl) (key 'c) (make-mode-command 'resize resize-mode-table)]
-   [(key 'w 'ctrl) (key 'd) close-command]
-   [(key 'x 'ctrl) (key 'left) (focus-command 'left)]
-   [(key 'x 'ctrl) (key 'right) (focus-command 'right)]
-   [(key 'x 'ctrl) (key 'up) (focus-command 'up)]
-   [(key 'x 'ctrl) (key 'down) (focus-command 'down)]
-   [(key 'x 'ctrl) (key 'b) cycle-sidebar-command]
-   [(key 'x 'ctrl) (key (string->symbol "]")) next-tab-command]
-   [(key 'x 'ctrl) (key (string->symbol "[")) prev-tab-command]
-   [(key 'x 'ctrl) (key 'p) prev-tab-command]
-   [(key 'b 'ctrl) toggle-sidebar-command]))
+(define layout-named-commands
+  (list
+   (cons 'layout/split-left (split-command 'left))
+   (cons 'layout/split-right (split-command 'right))
+   (cons 'layout/split-up (split-command 'up))
+   (cons 'layout/split-down (split-command 'down))
+   (cons 'layout/resize-mode (make-mode-command 'resize (keys)))
+   (cons 'layout/close-pane close-command)
+   (cons 'layout/focus-left (focus-command 'left))
+   (cons 'layout/focus-right (focus-command 'right))
+   (cons 'layout/focus-up (focus-command 'up))
+   (cons 'layout/focus-down (focus-command 'down))
+   (cons 'layout/cycle-sidebar cycle-sidebar-command)
+   (cons 'layout/next-tab next-tab-command)
+   (cons 'layout/prev-tab prev-tab-command)
+   (cons 'layout/toggle-sidebar toggle-sidebar-command)
+   (cons 'layout/resize-left (resize-command 'left))
+   (cons 'layout/resize-right (resize-command 'right))
+   (cons 'layout/resize-up (resize-command 'up))
+   (cons 'layout/resize-down (resize-command 'down))
+   (cons 'layout/resize-exit (mode-exit-command))))
 
 (define layout-plugin
   (make-plugin
    #:id 'layout
    #:state #t
-   #:commands layout-command-table))
+   #:named-commands layout-named-commands))

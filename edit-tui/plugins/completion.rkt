@@ -28,7 +28,7 @@
                   workspace-doc)
          "../api/state-codec.rkt"
          "../config/completion/theme.rkt"
-         "../config/completion/help.rkt"
+         "../rebuild/messages/plugin.rkt"
          "completion-display.rkt"
          (only-in "../api/lang/c.rkt"
                   c-completion-prefix c-completion-at c-include-context?
@@ -597,7 +597,7 @@
   (define target (current-target caps world*))
   (cond
     [(not target)
-     (values (flash-world world* "completion: focus is not Racket/C editor") ps '())]
+     (values (flash-world world* (tr caps 'completion.flash.not-editor)) ps '())]
     [else
      (define-values (vid did mode _binding) (apply values target))
      (open-completion! caps world* ps vid did mode #:force-open? #t)]))
@@ -640,35 +640,21 @@
      #:run run))
   (define (close-command caps world ps)
     (values world (close-state ps) '()))
-  (define commands
+  (define named-commands
     (list
-     (command-group
-      'global
-      (keys
-       [(key 'o 'ctrl) manual-open-command]))
-     (command-group
-      'completion
-      (keys
-       [(key 'up)
-        (guarded-command
-         (lambda (caps world ps) (move-selection caps world ps -1)))]
-       [(key 'down)
-        (guarded-command
-         (lambda (caps world ps) (move-selection caps world ps 1)))]
-       [(key 'tab)
-        (guarded-command
-         (lambda (caps world ps) (move-selection caps world ps 1)))]
-       [(key 'enter)
-        (guarded-command
-         (lambda (caps world ps) (accept-command caps world ps)))]
-       [(key 'escape) (guarded-command close-command)]
-       [(key 'g 'ctrl) (guarded-command close-command)]))))
+     (cons 'completion/manual-open manual-open-command)
+     (cons 'completion/prev
+           (guarded-command (lambda (caps world ps) (move-selection caps world ps -1))))
+     (cons 'completion/next
+           (guarded-command (lambda (caps world ps) (move-selection caps world ps 1))))
+     (cons 'completion/accept
+           (guarded-command (lambda (caps world ps) (accept-command caps world ps))))
+     (cons 'completion/close (guarded-command close-command))))
   (make-plugin
    #:id 'completion
    #:state (empty-cstate)
    #:theme completion-theme
-   #:help-lines completion-help-lines
-   #:commands commands
+   #:named-commands named-commands
    #:sync sync-completion
    #:overlays overlay-fn
    #:key-owner (lambda (world ps)

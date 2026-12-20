@@ -16,7 +16,8 @@
          "../model/world.rkt"
          "../model/query.rkt"
          "./area.rkt"
-         "./hook.rkt")
+         "./hook.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide (struct-out layout-context)
          world-split!
@@ -57,9 +58,9 @@
   (define from (and l0 (layout-focus l0)))
   (define p (and from (pane-layout l0 from)))
   (cond
-    [(not l0) (flash w "split: no layout")]
-    [(not p) (flash w "split: no focused pane")]
-    [(not (eq? (pane-kind p) 'editor)) (flash w "split: focus is not editor")]
+    [(not l0) (flash w (tr caps 'core.flash.split-no-layout))]
+    [(not p) (flash w (tr caps 'core.flash.split-no-focused-pane))]
+    [(not (eq? (pane-kind p) 'editor)) (flash w (tr caps 'core.flash.split-not-editor))]
     [else
      (define ctx0 (layout-context 'split from #f dir #f))
      (define-values (w1 ctx1 fx1 allow?)
@@ -74,7 +75,7 @@
           (layout-split l from dir new-pid #:config (frame-layout-config fr)))
         (cond
           [(not ok?)
-           (define-values (wf fxf) (flash w1 "split failed"))
+           (define-values (wf fxf) (flash w1 (tr caps 'core.flash.split-failed)))
            (values wf (append fx1 fxf))]
           [else
            (define l** (layout-set-focus l* new-pid))
@@ -93,9 +94,9 @@
   (define p (and from (pane-layout l0 from)))
   (define editors0 (or (q-visible-editor-panes w) '()))
   (cond
-    [(not l0) (flash w "close: no layout")]
-    [(not p) (flash w "close: no focused pane")]
-    [(not (eq? (pane-kind p) 'editor)) (flash w "close: focus is not editor")]
+    [(not l0) (flash w (tr caps 'core.flash.close-no-layout))]
+    [(not p) (flash w (tr caps 'core.flash.close-no-focused-pane))]
+    [(not (eq? (pane-kind p) 'editor)) (flash w (tr caps 'core.flash.close-not-editor))]
     [else
      (define ctx0 (layout-context 'close from #f #f #f))
      (define-values (w1 ctx1 fx1 allow?)
@@ -113,7 +114,7 @@
               (layout-pane-remove l from #:config (frame-layout-config fr))))
         (cond
           [(not ok?)
-           (define-values (wf fxf) (flash w1 "close failed"))
+           (define-values (wf fxf) (flash w1 (tr caps 'core.flash.close-failed)))
            (values wf (append fx1 fxf))]
           [else
            (define w2 (world-with-frame w1 (frame-set-layout fr l*)))
@@ -128,11 +129,11 @@
   (define fr (world-frame w))
   (define from (and l0 (layout-focus l0)))
   (cond
-    [(or (not l0) (not area)) (flash w "focus: no layout / area")]
+    [(or (not l0) (not area)) (flash w (tr caps 'core.flash.focus-no-layout))]
     [else
      (define to (layout-focus-neighbor l0 area (frame-layout-config fr) from dir))
      (cond
-       [(not to) (flash w "no focus neighbor")]
+       [(not to) (flash w (tr caps 'core.flash.no-focus-neighbor))]
        [else
         (define ctx0 (layout-context 'focus from to dir #f))
         (define-values (w1 ctx1 fx1 allow?)
@@ -155,23 +156,23 @@
   (define fr (world-frame w))
   (define pid (and l (layout-focus l)))
   (cond
-    [(or (not l) (not area) (not pid)) (flash w "resize: no focused pane")]
+    [(or (not l) (not area) (not pid)) (flash w (tr caps 'core.flash.resize-no-pane))]
     [else
      (define-values (l* ok?)
        (layout-pane-resize l area pid dir #:config (frame-layout-config fr)))
      (if ok?
          (values (world-with-frame w (frame-set-layout fr l*)) '())
-         (flash w "resize: no adjustable split"))]))
+         (flash w (tr caps 'core.flash.resize-no-split)))]))
 
 (define (world-cycle-editor-view! caps w [step 1])
   (define fr (world-frame w))
   (cond
-    [(not (eq? (frame-focus-pane-kind fr) 'editor)) (flash w "tab: focus is not editor")]
+    [(not (eq? (frame-focus-pane-kind fr) 'editor)) (flash w (tr caps 'core.flash.tab-not-editor))]
     [else
      (define-values (fr* ok?) (frame-cycle-active-view fr step))
      (if ok?
          (values (world-with-frame w fr*) '())
-         (flash w "tab: pane has no views"))]))
+         (flash w (tr caps 'core.flash.tab-no-views)))]))
 
 (define (world-pane-visible? w pid)
   (frame-pane-visible? (world-frame w) pid))
@@ -180,7 +181,7 @@
   (define-values (fr* ok?) (frame-toggle-pane (world-frame w) pid))
   (if ok?
       (values (world-with-frame w fr*) '())
-      (flash w "pane toggle failed")))
+      (flash w (tr caps 'core.flash.pane-toggle-failed))))
 
 ;;; ════════════════ view 挂载 ════════════════
 
@@ -339,11 +340,11 @@
            (values (world-with-frame w0 (frame-set-layout (world-frame w0) l**))
                    fx0 #t)])])]))
 
-(define (world-create-view-for-resource! w rid)
+(define (world-create-view-for-resource! w rid caps)
   ;; -> (values world effects)
   (define r (resources-find-id (world-resources w) rid))
   (cond
-    [(not r) (flash w "view: resource not found")]
+    [(not r) (flash w (tr caps 'core.flash.view-resource-not-found))]
     [else
      (define st (world-store w))
      (define-values (nvid st1) (store-alloc-view-id st))
@@ -371,26 +372,26 @@
         (values (world-with-session
                  w2 (session-with-flash (world-session w2)
                                         (if attached?
-                                            (format "view ~a created" nvid)
-                                            (format "view ~a created (detached)" nvid))))
+                                            (tr caps 'core.flash.view-created nvid)
+                                            (tr caps 'core.flash.view-created-detached nvid))))
                 '())]
        [else
         (values (world-with-session
                  w1 (session-with-flash (world-session w1)
-                                        (format "view ~a created (detached)" nvid)))
+                                        (tr caps 'core.flash.view-created-detached nvid)))
                 '())])]))
 
-(define (world-delete-view! w vid)
+(define (world-delete-view! w vid caps)
   (define r (q-resource-for-view w vid))
   (cond
-    [(not r) (flash w "view: not found")]
+    [(not r) (flash w (tr caps 'core.flash.view-not-found))]
     [else
      (define w1 (world-detach-view! w vid))
      (define st (world-store w1))
      (define st* (store-remove-view st vid))
      (values (world-with-session
               (world-with-store w1 st*)
-              (session-with-flash (world-session w1) (format "view ~a deleted" vid)))
+              (session-with-flash (world-session w1) (tr caps 'core.flash.view-deleted vid)))
              '())]))
 
 ;;; ════════════════ sidebar / area ════════════════
@@ -409,19 +410,19 @@
 (define (world-cycle-sidebar-view! caps w)
   (define pid (sidebar-pane-id w))
   (cond
-    [(not pid) (flash w "sidebar: no pane")]
+    [(not pid) (flash w (tr caps 'core.flash.sidebar-no-pane))]
     [else
      (define l (q-layout w))
      (define-values (l* ok2?) (layout-pane-cycle-active-view l pid))
      (if ok2?
          (values (world-with-frame w (frame-set-layout (world-frame w) l*)) '())
-         (flash w "sidebar: only one view"))]))
+         (flash w (tr caps 'core.flash.sidebar-only-one-view)))]))
 
 (define (world-toggle-sidebar! caps w)
   (define pid (sidebar-pane-id w))
   (if pid
       (world-toggle-pane! caps w pid)
-      (flash w "sidebar: no pane")))
+      (flash w (tr caps 'core.flash.sidebar-no-pane))))
 
 (define (world-switch-area w target-id)
   (area-world-switch w target-id))

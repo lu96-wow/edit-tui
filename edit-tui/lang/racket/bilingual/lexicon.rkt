@@ -2,7 +2,7 @@
 
 ;;; edit-tui/lang/racket/bilingual/lexicon.rkt —— 动态词翻译词典（纯）
 ;;;
-;;; 静态表在 data/racket-zh.rktd；这里只存运行时补充的项目词。
+;;; 静态表在语言包 data/<target-language>.rktd；这里只存运行时补充的项目词。
 ;;;
 ;;; forward : EN string -> (cons CN string face)
 ;;; inverse : CN string -> EN string

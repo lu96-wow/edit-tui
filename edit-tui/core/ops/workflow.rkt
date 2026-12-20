@@ -23,6 +23,7 @@
          "../model/world.rkt"
          "../model/text.rkt"
          "../model/program.rkt"
+         "../../rebuild/messages/plugin.rkt"
          "../effect.rkt"
          "./layout.rkt"
          "./session.rkt"
@@ -137,7 +138,7 @@
      (define st* (store-remove-doc (world-store w2a) did))
      (define rs* (resources-remove (world-resources w2a) rid))
      (define w3 (world-with-resources (world-with-store w2a st*) rs*))
-     (values (flash w3 (format "closed: ~a" (or (resource-path r) (resource-name r))))
+     (values (flash w3 (tr caps 'core.flash.closed (or (resource-path r) (resource-name r))))
              '())]))
 
 (define (focus-resource-id w)
@@ -148,7 +149,7 @@
 (define (close-buffer-command! caps w)
   (define r (focus-resource-id w))
   (cond
-    [(not r) (values (flash w "close: no resource") '())]
+    [(not r) (values (flash w (tr caps 'core.flash.close-no-resource)) '())]
     [else (close-resource! caps w (resource-id r))]))
 
 (define (dirty-resources w)
@@ -189,14 +190,14 @@
 (define (save-command! caps w)
   (define r (focus-resource-id w))
   (cond
-    [(not r) (values (flash w "save: no resource") '())]
+    [(not r) (values (flash w (tr caps 'core.flash.save-no-resource)) '())]
     [(resource-path r)
      (values (input-open w 'save-confirm
-                         (format "Save ~a? (y/n) " (resource-label r))
+                         (tr caps 'core.prompt.save-confirm (resource-label r))
                          (list 'save (resource-id r)))
              '())]
     [else
-     (values (input-open w 'save-path "Save as: " (list 'save (resource-id r)))
+     (values (input-open w 'save-path (tr caps 'core.prompt.save-as) (list 'save (resource-id r)))
              '())]))
 
 (define (quit-now w)
@@ -217,14 +218,14 @@
         (request-save-effect! w r (resource-path r)
                               (list 'quit-continue rest mode))]
        [else
-        (values (input-open w 'save-path "Save as: "
+        (values (input-open w 'save-path (tr caps 'core.prompt.save-as)
                             (list 'save rid (list 'quit-continue rest mode)))
                 '())])]
     [else
      (define rid (car live))
      (define r (resources-find-id (world-resources w) rid))
      (values (input-open w 'quit-confirm
-                         (format "Save ~a? (y/n/all/nall) " (resource-label r))
+                         (tr caps 'core.prompt.quit-confirm (resource-label r))
                          (list 'quit live mode))
              '())]))
 
@@ -238,7 +239,7 @@
     [(not r) (values w '())]
     [(resource-dirty? r (q-doc-content-version w (resource-doc-id r)))
      (values (input-open w 'close-confirm
-                         (format "Close ~a? (y/n) " (resource-label r))
+                         (tr caps 'core.prompt.close-confirm (resource-label r))
                          (list 'close rid))
              '())]
     [else (close-resource! caps w rid)]))
@@ -271,14 +272,14 @@
   (define w2 (world-with-store (world-with-resources w rs*) st4))
   (values (placement-start w2 vid) '()))
 
-(define (handle-open-result! w op ok? data)
+(define (handle-open-result! caps w op ok? data)
   (define path (cadr op))
   (cond
     [ok? (finish-open! w path data)]
     [else
      (define w-err (record-io-error! w (list 'open path)
                                      (format "~a" data)))
-     (values (flash w-err (format "open failed: ~a" path)) '())]))
+     (values (flash w-err (tr caps 'core.flash.open-failed path)) '())]))
 
 (define (finish-save! caps w rid path text continuation saved-version)
   (define r (resources-find-id (world-resources w) rid))
@@ -295,7 +296,7 @@
                           (q-doc-content-version w (resource-doc-id r))))
      (define rs** (resources-set-saved-version rs* rid version*))
      (define w2 (flash (world-with-resources w rs**)
-                       (format "saved: ~a" path)))
+                       (tr caps 'core.flash.saved path)))
      (resume-after-save! caps w2 continuation)]))
 
 (define (handle-save-result! caps w op ok? data)
@@ -309,7 +310,7 @@
     [else
      (define w-err (record-io-error! w (list 'save path)
                                      (format "~a" data)))
-     (values (flash w-err (format "save failed: ~a" path)) '())]))
+     (values (flash w-err (tr caps 'core.flash.save-failed path)) '())]))
 
 (define (handle-io-result! caps w req ok? data)
   (define-values (op w1) (remove-pending-op w req))
@@ -317,7 +318,7 @@
     [(not op) (values w1 '())]
     [else
      (case (car op)
-       [(open) (handle-open-result! w1 op ok? data)]
+       [(open) (handle-open-result! caps w1 op ok? data)]
        [(save) (handle-save-result! caps w1 op ok? data)]
        [(plugin-op)
         (define action-kind (cadr op))
@@ -359,18 +360,18 @@
   (define vid (q-focus-view-id w))
   (cond
     [(or (not vid) (not (eq? (q-focus-pane-kind w) 'editor)))
-     (values (flash w "replace: no focused view") '())]
+     (values (flash w (tr caps 'core.flash.replace-no-focused-view)) '())]
     [(not (eq? (q-doc-role w (q-view-doc-id w vid)) 'user))
-     (values (flash w "replace: focus is not a user document") '())]
+     (values (flash w (tr caps 'core.flash.replace-not-user-doc)) '())]
     [else
      (define r (q-view-primary-range w vid))
      (define src (and r (q-view-range-text w vid r)))
      (cond
        [(or (not r) (range-empty? r) (not src) (string=? src ""))
-        (values (flash w "replace: no selection") '())]
+        (values (flash w (tr caps 'core.flash.replace-no-selection)) '())]
        [else
         (values (input-open w 'replace-global
-                            (format "Replace ~a ~s with: "
+                            (tr caps 'core.prompt.replace
                                     (replace-mode-label mode)
                                     (replace-prompt-label src))
                             (list 'replace-global mode vid src))
@@ -408,20 +409,20 @@
   (define whole (and vid (q-view-text w vid)))
   (cond
     [(or (not vid) (not whole) (not src) (string=? src ""))
-     (values (flash (input-close w) "replace: no selected source") '())]
+     (values (flash (input-close w) (tr caps 'core.flash.replace-no-source)) '())]
     [(string=? src text)
-     (values (flash (input-close w) "replace: source and target are the same") '())]
+     (values (flash (input-close w) (tr caps 'core.flash.replace-same)) '())]
     [else
      (define-values (new-text count) (replace-all-string whole src text mode))
      (cond
        [(zero? count)
-        (values (flash (input-close w) (format "replace: no match: ~a" src)) '())]
+        (values (flash (input-close w) (tr caps 'core.flash.replace-no-match src)) '())]
        [else
         (define base (input-close w))
         (define-values (w1 fx)
           (surface-replace-text! caps base vid new-text))
         (values (flash w1
-                       (format "replaced ~a occurrence~a"
+                       (tr caps 'core.flash.replaced
                                count (if (= count 1) "" "s")))
                 fx)])]))
 
@@ -435,24 +436,24 @@
   (define r (resources-find-id (world-resources w) rid))
   (cond
     [(or (not r) (string=? (string-trim text) ""))
-     (values (flash w "path required") '())]
+     (values (flash w (tr caps 'core.flash.path-required)) '())]
     [else
      (define base (input-close w))
      (request-save-effect! base r text cont)]))
 
-(define (submit-save-confirm! w context text)
+(define (submit-save-confirm! caps w context text)
   (define v (string-downcase (string-trim text)))
   (define rid (cadr context))
   (define cont (if (>= (length context) 3) (caddr context) #f))
   (cond
-    [(not (member v '("y" "n"))) (values (flash w "answer: y / n") '())]
+    [(not (member v '("y" "n"))) (values (flash w (tr caps 'core.flash.answer-y-n)) '())]
     [(string=? v "n") (values (input-close w) '())]
     [else
      (define r (resources-find-id (world-resources w) rid))
      (cond
        [(not r) (values (input-close w) '())]
        [(not (resource-path r))
-        (values (input-open w 'save-path "Save as: " (list 'save rid cont)) '())]
+        (values (input-open w 'save-path (tr caps 'core.prompt.save-as) (list 'save rid cont)) '())]
        [else
         (define base (input-close w))
         (request-save-effect! base r (resource-path r) cont)])]))
@@ -462,7 +463,7 @@
   (define rid (cadr context))
   (define base (input-close w))
   (cond
-    [(not (member v '("y" "n"))) (values (flash w "answer: y / n") '())]
+    [(not (member v '("y" "n"))) (values (flash w (tr caps 'core.flash.answer-y-n)) '())]
     [(string=? v "n") (close-resource! caps base rid)]
     [else
      (define r (resources-find-id (world-resources base) rid))
@@ -472,7 +473,7 @@
         (request-save-effect! base r (resource-path r)
                               (list 'close-after-save rid))]
        [else
-        (values (input-open base 'save-path "Save as: "
+        (values (input-open base 'save-path (tr caps 'core.prompt.save-as)
                             (list 'save rid (list 'close-after-save rid)))
                 '())])]))
 
@@ -486,7 +487,7 @@
   (cond
     [(null? ids) (quit-now base)]
     [(not (member v '("y" "n" "all" "nall")))
-     (values (flash w "answer: y / n / all / nall") '())]
+     (values (flash w (tr caps 'core.flash.answer-quit)) '())]
     [(string=? v "nall") (quit-now base)]
     [(string=? v "all") (continue-quit! caps base ids 'all)]
     [(string=? v "n")
@@ -502,7 +503,7 @@
         (request-save-effect! base r (resource-path r)
                               (list 'quit-continue rest mode))]
        [else
-        (values (input-open base 'save-path "Save as: "
+        (values (input-open base 'save-path (tr caps 'core.prompt.save-as)
                             (list 'save rid (list 'quit-continue rest mode)))
                 '())])]))
 
@@ -515,7 +516,7 @@
     [(find) (submit-find! caps w context text)]
     [(replace replace-global) (submit-replace! caps w context text)]
     [(save-path) (submit-save-path! caps w context text)]
-    [(save-confirm) (submit-save-confirm! w context text)]
+    [(save-confirm) (submit-save-confirm! caps w context text)]
     [(close-confirm) (submit-close-confirm! caps w context text)]
     [(quit-confirm) (submit-quit-confirm! caps w context text)]
     [else (run-plugin-input-handler! caps w kind text context)]))
@@ -526,7 +527,7 @@
   (define entry (program-input-handler (caps-program caps) kind))
   (cond
     [(not entry)
-     (values (flash w (format "input submit: ~a" kind)) '())]
+     (values (flash w (tr caps 'core.flash.input-submit kind)) '())]
     [else
      (define owner (car entry))
      (define fn (cdr entry))
@@ -538,7 +539,7 @@
      (cond
        [failed?
         (values (record-error! w2 'input owner kind
-                               (format "plugin ~a input ~a failed: ~a"
+                               (tr caps 'core.flash.plugin-input-failed
                                        owner kind failed?))
                 '())]
        [else

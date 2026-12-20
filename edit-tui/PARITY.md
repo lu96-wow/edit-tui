@@ -215,7 +215,7 @@ state-split, tabs, timer, ui-incremental, universal-brackets, workspace(+async/c
 ## 7. 重构时的保护措施
 
 1. 每个行为修复/迁移先写对应纯测试，再改实现。
-2. 涉及键盘/输入/面板的命令在 `config/help.rkt` 与 keymap 同步更新。
+2. 涉及键盘/输入/面板的命令在 `config/keymap/<feature>/` 中声明 keys 与 help 文案。
 3. 新 face 名称必须在 `config/theme.rkt` 中有定义；加 face 名称检查测试。
 4. 任何模块级可变状态（box/hash/delay/semaphore/thread）只允许在 `host/*` shell 内；
    语义层/语言层/插件层通过静态检查禁止。

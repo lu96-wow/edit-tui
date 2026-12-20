@@ -119,8 +119,8 @@
   (check-true (and help-doc #t))
   (define help-text0 (q-doc-text w1 help-doc))
   (for ([needle (in-list '("Find / Replace" "Bilingual" "Completion"
-                           "filetree" "resources panel" "Input bar"
-                           "Placement" "Mouse"))])
+                           "File Tree" "Resources" "Input bar"
+                           "Placement"))])
     (check-true (string-contains? help-text0 needle)))
   (check-true (q-doc-readonly? w1 help-doc))
   (define-values (w2 _fx2) (step c w1 (list 'key (key 'x 'ctrl))))
@@ -144,28 +144,31 @@
 ;;; ════════════════ 5. resource 级动态 command-stack ════════════════
 
 (let ()
+  (define (stack-table command-id)
+    (command-table-add
+     command-table-empty
+     (list (key 't 'ctrl))
+     (list (cons 'stack-test
+                 (list 'named-command 'stack-test command-id)))))
   (define stack-plugin
     (make-plugin
      #:id 'stack-test
      #:state 0
-     #:commands
+     #:named-commands
      (list
-      (command-group
-       'custom-a
-       (keys
-        [(key 't 'ctrl)
-         (lambda (caps world ps)
-           (values (flash-world world "A") ps '()))]))
-      (command-group
-       'custom-b
-       (keys
-        [(key 't 'ctrl)
-         (lambda (caps world ps)
-           (values (flash-world world "B") ps '()))])))))
+      (cons 'custom-a
+            (lambda (caps world ps)
+              (values (flash-world world "A") ps '())))
+      (cons 'custom-b
+            (lambda (caps world ps)
+              (values (flash-world world "B") ps '()))))))
   (define-values (p w0)
     (bootstrap #:initial-text "A" #:initial-name "a.txt"
                #:initial-path "/tmp/stack-a.txt"
                #:plugins (list stack-plugin)
+               #:keymap-command-tables
+               (hash 'custom-a (stack-table 'custom-a)
+                     'custom-b (stack-table 'custom-b))
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
@@ -179,7 +182,7 @@
   (define-values (w-b0 _fx-b0)
     (step c w-open (list 'io-result req #t "B")))
   (define vid-b (placement-view-id w-b0))
-  (define-values (w-b1 _fx-b1) (placement-commit w-b0))
+  (define-values (w-b1 _fx-b1) (placement-commit w-b0 c))
   (define ra (resources-find-path (q-resources w-b1) "/tmp/stack-a.txt"))
   (define rb (resources-find-path (q-resources w-b1) "/tmp/stack-b.txt"))
   (check-true (and ra rb #t))

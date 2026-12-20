@@ -17,7 +17,8 @@
          "../pane/api.rkt"
          "../layout/api.rkt"
          "../focus/api.rkt"
-         "./surface.rkt")
+         "./surface.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide world-alloc-req-id
          world-register-io!
@@ -200,7 +201,7 @@
   (define text (and seed (input-state-text seed)))
   (case kind
     [(find) (find-submit! caps (input-close w) (input-state-context seed) text)]
-    [else (values (flash-world (input-close w) (format "input submit: ~a" kind)) '())]))
+    [else (values (flash-world (input-close w) (tr caps 'core.flash.input-submit kind)) '())]))
 
 ;;; ════════════════ placement ════════════════
 
@@ -232,13 +233,13 @@
                                   (list 'placement vid))))
   (focus-editor-if-needed w1))
 
-(define (placement-cancel w)
+(define (placement-cancel w caps)
   (values (flash-world
            (world-with-session w (session-with-modal (world-session w) #f))
-           "placement cancelled")
+           (tr caps 'core.flash.placement-cancelled))
           '()))
 
-(define (placement-commit-to-pane w pid)
+(define (placement-commit-to-pane w pid caps)
   ;; -> (values world handled?)
   (define vid (placement-view-id w))
   (define l (q-layout w))
@@ -249,14 +250,14 @@
     [else
      (define-values (l* ok?) (layout-pane-add-view l pid vid))
      (cond
-       [(not ok?) (values (flash-world w "place: target pane missing") #f)]
+       [(not ok?) (values (flash-world w (tr caps 'core.flash.place-target-missing)) #f)]
        [else
         (define l** (layout-set-focus l* pid))
         (define w1 (world-with-frame w (frame-set-layout (world-frame w) l**)))
         (define w2 (world-with-session w1 (session-with-modal (world-session w1) #f)))
-        (values (flash-world w2 "view placed") #t)])]))
+        (values (flash-world w2 (tr caps 'core.flash.view-placed)) #t)])]))
 
-(define (placement-commit w)
+(define (placement-commit w caps)
   (define vid (placement-view-id w))
   (cond
     [(not vid) (values w '())]
@@ -267,12 +268,12 @@
              (pane-id fp)
              (first-editor-pane w))))
      (cond
-       [(not pid) (values (flash-world w "place: no editor pane") '())]
+       [(not pid) (values (flash-world w (tr caps 'core.flash.place-no-editor-pane)) '())]
        [else
-        (define-values (w* handled?) (placement-commit-to-pane w pid))
+        (define-values (w* handled?) (placement-commit-to-pane w pid caps))
         (values w* '())])]))
 
-(define (placement-focus w dir)
+(define (placement-focus w dir caps)
   (define l (q-layout w))
   (define area (q-screen w))
   (define from (q-focus-pane-id w))
@@ -289,7 +290,7 @@
       (values (world-with-frame w (frame-set-layout (world-frame w)
                                                      (layout-set-focus l pid)))
               '())
-      (values (flash-world w (format "place: no editor to the ~a" dir)) '())))
+      (values (flash-world w (tr caps 'core.flash.place-no-editor-dir dir)) '())))
 
 ;;; ════════════════ find ════════════════
 
@@ -323,13 +324,13 @@
       (and (= (point-line a) (point-line b))
            (< (point-column a) (point-column b)))))
 
-(define (find-open-prompt w)
+(define (find-open-prompt w caps)
   (define vid (q-focus-view-id w))
   (cond
-    [(not vid) (values (flash-world w "find: no focused view") '())]
+    [(not vid) (values (flash-world w (tr caps 'core.flash.find-no-focused-view)) '())]
     [else
      (define fs (q-find w))
-     (values (input-open w 'find "Find: " (list 'find vid)
+     (values (input-open w 'find (tr caps 'core.prompt.find) (list 'find vid)
                          #:text (if (and (find-state? fs) (find-state-query fs))
                                     (find-state-query fs) ""))
              '())]))
@@ -344,7 +345,7 @@
      (define fs (find-state "" vid version '() 0))
      (values (flash-world
               (world-with-session w (session-with-find (world-session w) fs))
-              "find: empty query")
+              (tr caps 'core.flash.find-empty-query))
              '())]
     [else
      (define matches (text->matches text* text))
@@ -352,7 +353,7 @@
      (define w1 (world-with-session w (session-with-find (world-session w) fs)))
      (cond
        [(null? matches)
-        (values (flash-world w1 (format "find: no match: ~a" text)) '())]
+        (values (flash-world w1 (tr caps 'core.flash.find-no-match-query text)) '())]
        [else
         (define line (or (q-view-point-line w1 vid) 0))
         (define col (or (q-view-point-column w1 vid) 0))
@@ -369,7 +370,7 @@
         (values (world-with-session w3
                                     (session-with-find
                                      (session-with-flash (world-session w3)
-                                                         (format "find ~a/~a"
+                                                         (tr caps 'core.flash.find-position
                                                                  (add1 idx) (length matches)))
                                      (struct-copy find-state fs [index idx])))
                 (append fx fx2))])]))
@@ -405,9 +406,9 @@
 (define (find-move! caps w step)
   (define fs (find-current w))
   (cond
-    [(not fs) (values (flash-world w "find: no active query") '())]
+    [(not fs) (values (flash-world w (tr caps 'core.flash.find-no-active-query)) '())]
     [(null? (find-state-matches fs))
-     (values (flash-world w "find: no match") '())]
+     (values (flash-world w (tr caps 'core.flash.find-no-match)) '())]
     [else
      (define n (length (find-state-matches fs)))
      (define idx (modulo (+ (find-state-index fs) step) n))
@@ -418,7 +419,7 @@
      (values (world-with-session w2
                                  (session-with-find
                                   (session-with-flash (world-session w2)
-                                                      (format "find ~a/~a" (add1 idx) n))
+                                                      (tr caps 'core.flash.find-position (add1 idx) n))
                                   (struct-copy find-state fs [index idx])))
              (append fx fx2))]))
 

@@ -146,7 +146,7 @@
                         e)))
   (define-values (w-file1 _u2) (step caps wo (list 'io-result req* #t "hello")))
   (define vid (placement-view-id w-file1))
-  (define-values (w1 _u3) (placement-commit w-file1))
+  (define-values (w1 _u3) (placement-commit w-file1 caps))
   (define r (q-resource-for-view w1 vid))
   (check-true (and r #t))
   (check-equal? (q-current-area w1) 1)
@@ -172,7 +172,7 @@
   ;; 在 area4 create-view：切到 anchor 所在 area1 并作为 tab 挂上。
   (define-values (w4c _u6) (step caps w-reopen (list 'key (key (string->symbol "4") 'alt))))
   (define before-views (all-view-ids w4c))
-  (define-values (w-cv _fx-cv) (world-create-view-for-resource! w4c (resource-id r)))
+  (define-values (w-cv _fx-cv) (world-create-view-for-resource! w4c (resource-id r) caps))
   (check-equal? (q-current-area w-cv) 1)
   (check-equal? (length (filter (lambda (x) (equal? x vid)) (all-view-ids w-cv))) 1)
   (define new-vids (filter (lambda (x) (not (member x before-views))) (all-view-ids w-cv)))
@@ -195,7 +195,7 @@
                          e)))
   (define-values (w-file2 _u8) (step caps wo2 (list 'io-result req2 #t "hello")))
   (define src-vid (placement-view-id w-file2))
-  (define-values (w2 _u9) (placement-commit w-file2))
+  (define-values (w2 _u9) (placement-commit w-file2 caps))
   (define src-r (q-resource-for-view w2 src-vid))
   (define src-did (resource-doc-id src-r))
   (define-values (w-der mdid mvid)
@@ -296,7 +296,7 @@
   (define w1 (resize-step c w0))
 
   ;; resize 关闭输入栏。
-  (define-values (w-in _fx1) (find-open-prompt w1))
+  (define-values (w-in _fx1) (find-open-prompt w1 c))
   (check-equal? (q-modal w-in) 'input)
   (define-values (w-resized _fx2) (step c w-in (list 'resize 60 20)))
   (check-false (q-modal w-resized))
@@ -365,7 +365,7 @@
                 #:when (equal? (q-doc-role w0 did) 'system))
       did))
   (define help-text (q-doc-text w0 help-doc))
-  (for ([needle (in-list '("变窄 / 变宽" "detached" "拖选" "行含义" "Sidebar / Resources"))])
+  (for ([needle (in-list '("General" "Layout" "File Tree" "Resources" "Completion" "Docs"))])
     (check-true (string-contains? help-text needle) needle))
   (void p))
 
@@ -461,7 +461,7 @@
                         e)))
   (define wf0 (run wo (list (list 'io-result req #t "data"))))
   (define vid (placement-view-id wf0))
-  (define-values (wf1 _u2) (placement-commit wf0))
+  (define-values (wf1 _u2) (placement-commit wf0 caps))
   (define res (q-resource-for-view wf1 vid))
   ;; 聚焦 sidebar 并等待 scan。
   (define w1 (run wf1 (list (list 'key (key 'x 'ctrl))

@@ -12,7 +12,7 @@
          "../api/display.rkt"
          "../api/state-codec.rkt"
          "../config/resources/theme.rkt"
-         "../config/resources/help.rkt")
+         "../rebuild/messages/plugin.rkt")
 
 (provide make-resources-plugin)
 
@@ -86,7 +86,7 @@
 (define (enter-command caps world ps)
   (define row (current-row world ps))
   (cond
-    [(not row) (values (flash-world world "resources: no line") ps '())]
+    [(not row) (values (flash-world world (tr caps 'resources.flash.no-line)) ps '())]
     [(eq? (row-kind row) 'view)
      (define-values (w* fx) (focus-or-place caps world (row-vid row)))
      (values w* ps fx)]
@@ -96,56 +96,45 @@
        [(pair? views)
         (define-values (w* fx) (focus-or-place caps world (car views)))
         (values w* ps fx)]
-       [else (values (flash-world world "resources: no view") ps '())])]))
+       [else (values (flash-world world (tr caps 'resources.flash.no-view)) ps '())])]))
 
 (define (new-view-command caps world ps)
   (define row (current-row world ps))
   (if row
       (values world ps (list (action 'create-view (row-rid row))))
-      (values (flash-world world "resources: no line") ps '())))
+      (values (flash-world world (tr caps 'resources.flash.no-line)) ps '())))
 
 (define (delete-view-command caps world ps)
   (define row (current-row world ps))
   (cond
-    [(not row) (values (flash-world world "resources: no line") ps '())]
-    [(not (eq? (row-kind row) 'view)) (values (flash-world world "resources: select a view row") ps '())]
+    [(not row) (values (flash-world world (tr caps 'resources.flash.no-line)) ps '())]
+    [(not (eq? (row-kind row) 'view)) (values (flash-world world (tr caps 'resources.flash.select-view)) ps '())]
     [else (values world ps (list (action 'delete-view (row-vid row))))]))
 
 (define (close-file-command caps world ps)
   (define row (current-row world ps))
   (if row
       (values world ps (list (action 'close-buffer (row-rid row))))
-      (values (flash-world world "resources: no line") ps '())))
+      (values (flash-world world (tr caps 'resources.flash.no-line)) ps '())))
 
 (define (make-resources-plugin)
+  (define (rguard run)
+    (make-guarded-command
+     #:when (lambda (caps world ps) (resources-focused? world ps))
+     #:run run))
+  (define named-commands
+    (list
+     (cons 'resources/enter (rguard (lambda (caps world ps) (enter-command caps world ps))))
+     (cons 'resources/refresh
+           (rguard (lambda (caps world ps)
+                     (values (flash-world world (tr caps 'resources.flash.refreshed)) ps '()))))
+     (cons 'resources/new-view (rguard (lambda (caps world ps) (new-view-command caps world ps))))
+     (cons 'resources/delete-view (rguard (lambda (caps world ps) (delete-view-command caps world ps))))
+     (cons 'resources/close-file (rguard (lambda (caps world ps) (close-file-command caps world ps))))))
   (make-plugin
    #:id 'resources
    #:state (state-make '())
    #:theme resources-theme
-   #:help-lines resources-help-lines
-   #:command-scope 'resources
+   #:named-commands named-commands
    #:display-scopes (list (list 'main 'resources))
-   #:commands
-   (keys
-    [(key 'enter)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? world ps))
-      #:run (lambda (caps world ps) (enter-command caps world ps)))]
-    [(key 'r 'ctrl)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? world ps))
-      #:run (lambda (caps world ps)
-              (values (flash-world world "resources refreshed") ps '())))]
-    [(key 'v 'ctrl) (key 'n)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? world ps))
-      #:run (lambda (caps world ps) (new-view-command caps world ps)))]
-    [(key 'v 'ctrl) (key 'd)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? world ps))
-      #:run (lambda (caps world ps) (delete-view-command caps world ps)))]
-    [(key 'f 'ctrl) (key 'd)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (resources-focused? world ps))
-      #:run (lambda (caps world ps) (close-file-command caps world ps)))])
    #:sync sync-resources))

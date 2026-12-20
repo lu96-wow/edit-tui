@@ -110,7 +110,7 @@
                         (q-doc-content-version w-multi editor-doc-id)
                         'racket)))
   (check-equal? (car r) "multi")
-  (check-true (and (member "── 本地定义 ──" r) #t))
+  (check-true (and (member "── Local definition ──" r) #t))
   (check-true (and (member "(define (multi x)" r) #t))
   (check-true (and (member "  (let ([y x])" r) #t))
   (check-true (and (member "    (+ y 1)))" r) #t))
@@ -137,7 +137,7 @@
                   (list "l:foo" main editor-doc-id
                         (q-doc-content-version w-main editor-doc-id)
                         'racket)))
-  (check-true (and (member "── 本地定义 ──" local) #t))
+  (check-true (and (member "── Local definition ──" local) #t))
   (check-true (and (member "(define (foo x) x)" local) #t))
 
   ;; 缺上下文诊断。
@@ -151,8 +151,8 @@
                   (list "nope" #f editor-doc-id
                         (q-doc-content-version w-missing editor-doc-id)
                         'racket)))
-  (check-true (and (member "── 文档 ──" missing) #t))
-  (check-true (and (member "无法解析当前文件的 #lang / require 上下文。" missing) #t)))
+  (check-true (and (member "── Documentation ──" missing) #t))
+  (check-true (and (member "Cannot resolve #lang / require context for current file." missing) #t)))
 
 ;;; ════════════════ 3. 插件集成：队列 / 锁定 / 失败回退 / 刷新 ════════════════
 
@@ -171,7 +171,7 @@
 (define caps (make-caps program))
 (define w-base (resize-step caps w0))
 
-(define (doc-lines name) (list name "── 文档 ──" (format "body ~a" name)))
+(define (doc-lines name) (list name "── Documentation ──" (format "body ~a" name)))
 
 (define sA (query-with-result caps w-base "A" (doc-lines "A")))
 (define sB (query-with-result caps sA "B" (doc-lines "B")))
@@ -212,7 +212,7 @@
 (define lines-before-fail (docs-state-lines ps-before-fail))
 (define s-bad
   (query-with-result caps s-right "missing-xyz"
-                     (list "missing-xyz" "── 文档 ──"
+                     (list "missing-xyz" "── Documentation ──"
                            "没有找到这个标识符的库文档。")))
 (check-equal? (docs-state-lines (docs-state-of s-bad)) lines-before-fail)
 (check-equal? (docs-names s-bad) '("A" "B" "C" "D" "E"))
@@ -254,7 +254,7 @@
 (define f-jid (list-ref f-job 2))
 (define-values (s-doc _fx-doc)
   (step caps s-f (list 'job-result f-jid 'docs
-                       (list "map" "── 文档 ──" "body map")
+                       (list "map" "── Documentation ──" "body map")
                        (list 'docs "map"))))
 (define cur-after (docs-current-entry (docs-state-of s-doc)))
 (check-true (docs-entry-locked? cur-after))
@@ -302,7 +302,7 @@
                 (list 'docs "return"))))
   (define lines4 (docs-state-lines (docs-state-of ws4)))
   (check-false (member "(loading…)" lines4))
-  (check-true (and (member "文档查询失败：boom" lines4) #t)))
+  (check-true (and (member "Doc query failed: boom" lines4) #t)))
 
 ;;; ════════════════ 6. 解锁/加锁与 in-flight 文档查询状态一致 ════════════════
 

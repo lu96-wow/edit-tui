@@ -23,7 +23,8 @@
          "../api/session.rkt"
          "bilingual-words.rkt"
          "../config/bilingual/theme.rkt"
-         "../config/bilingual/help.rkt"
+         (prefix-in i18n: "../rebuild/messages/plugin.rkt")
+         (only-in "../rebuild/messages/core.rkt" make-i18n-for-locale i18n-tr)
          (rename-in "../api/lang/bilingual.rkt"
                     [pair? bilingual-pair?])
          (only-in "../api/lang/bilingual.rkt"
@@ -33,6 +34,7 @@
                   lexicon-merge empty-lexicon)
          (only-in "../api/lang/bilingual.rkt"
                   default-translator default-translator-id
+                  translator-for-id translator-for-target-language
                   translator-with-overrides))
 
 (provide make-bilingual-plugin
@@ -45,20 +47,20 @@
 (define (encode-ps st)
   (bilingual-state->sexpr (or st (make-bilingual-state))))
 
-(define (lexicon->translator lex)
+(define (lexicon->translator base lex)
   (define dynamic-inverse
     (for/hash ([(cn en) (in-hash (lexicon-inverse lex))])
       (values cn (cons en #f))))
   (translator-with-overrides
-   default-translator
+   base
    (lexicon-forward lex)
    dynamic-inverse
-   #:version (list (translator-version default-translator)
+   #:version (list (translator-version base)
                    (lexicon-generation lex))))
 
 (define (pair-translator st p)
-  (and (equal? (pair-translator-id p) default-translator-id)
-       (lexicon->translator (state-lexicon st))))
+  (define base (translator-for-id (pair-translator-id p)))
+  (and base (lexicon->translator base (state-lexicon st))))
 
 (define (lookup-translated table word)
   (and (string? word)
@@ -189,33 +191,33 @@
     [ok1? (values w1 #t)]
     [else (world-attach-view-as-tab! w1 source-vid mirror-vid)]))
 
-(define (open-pair! caps world st vid did doc resource)
+(define (open-pair! caps world st vid did doc resource translator)
   (define source-vid (or (if (and vid (view-attached? world vid)) vid #f)
                          (attached-source-view-id world did)
                          vid))
   (cond
     [(not source-vid)
-     (values world st "bilingual: source has no view" #f)]
+     (values world st (i18n:tr caps 'bilingual.flash.source-no-view) #f)]
     [else
      (define source-text (doc-text doc))
-     (define name (format "~a [双语]" (resource-name resource)))
+     (define name (i18n:tr caps 'bilingual.mirror-name (resource-name resource)))
      (define-values (w0 mdid mvid)
        (world-create-derived-doc! world 'bilingual did 'intent name source-text))
      (define-values (w1 attached?) (attach-mirror-view! w0 source-vid mvid))
      (cond
        [(not attached?)
-        (define p-temp (pair did mdid mvid default-translator-id #f
+        (define p-temp (pair did mdid mvid (translator-id translator) #f
                                   #f #f #f #f #f '() '() '() #f #f #f))
         (define w2 (remove-derived-pair! caps w1 p-temp #f))
-        (values w2 st "bilingual: cannot attach mirror view" #f)]
+        (values w2 st (i18n:tr caps 'bilingual.flash.cannot-attach-mirror) #f)]
        [else
-        (define tr (lexicon->translator (state-lexicon st)))
+        (define tr (lexicon->translator translator (state-lexicon st)))
         (define p
           (pair did mdid mvid
                      (translator-id tr) (translator-version tr)
                      #f #f #f #f #f '() '() '() #f #f #f))
         (values w1 (state-set-pair st p)
-                (format "bilingual: opened ~a" (resource-name resource))
+                (i18n:tr caps 'bilingual.flash.opened (resource-name resource))
                 #t)])]))
 
 ;;; ════════════════ 源 -> 镜像投影 ════════════════
@@ -553,14 +555,14 @@
         (define tr (pair-translator st p))
         (cond
           [(not tr)
-           (values (flash-world world "bilingual: translator missing") ps '())]
+           (values (flash-world world (i18n:tr caps 'bilingual.flash.translator-missing)) ps '())]
           [else
            (define new-mirror-lines (split-lines (q-doc-text world did)))
            (define old-mirror-lines (pair-mirror-lines p))
            (define-values (os oe ns ne) (line-diff old-mirror-lines new-mirror-lines))
            (cond
              [(not (= (length old-mirror-lines) (length (pair-source-lines p))))
-              (values (flash-world world "bilingual: pair out of sync") ps '())]
+              (values (flash-world world (i18n:tr caps 'bilingual.flash.pair-out-of-sync)) ps '())]
              [(and (= os oe) (= ns ne)) (values world ps '())]
              [else
               (define changed (slice new-mirror-lines ns ne))
@@ -569,7 +571,7 @@
                   ((translator-inverse-line tr) line)))
               (cond
                 [(ormap (lambda (x) (not x)) inverse)
-                 (values (flash-world world "bilingual: inverse translation failed")
+                 (values (flash-world world (i18n:tr caps 'bilingual.flash.inverse-failed))
                          ps '())]
                 [else
                  (values world ps
@@ -586,7 +588,7 @@
   (define svid (and src-did (source-view-id world src-did)))
   (cond
     [(or (not src-did) (not svid) (not (q-view world svid)))
-     (values (flash-world world "bilingual: source no longer has a view")
+     (values (flash-world world (i18n:tr caps 'bilingual.flash.source-no-view-2))
              ps '())]
     [else
      (define-values (w1 fx1)
@@ -667,7 +669,7 @@
   (for/fold ([w world] [st* st] [fx '()]) ([src-did (in-list ids)])
     (define p (pair-for-source st* src-did))
     (cond
-      [(or (not p) (not (equal? (pair-translator-id p) default-translator-id)))
+      [(or (not p) (not (equal? (pair-translator-id p) (translator-id new-tr))))
        (values w st* fx)]
       [else
        (define source-lines (pair-source-lines p))
@@ -730,8 +732,8 @@
     [(job-error? result)
      (values (flash-world
               world
-              (format "bilingual: translation failed: ~a"
-                      (job-error-message result)))
+              (i18n:tr caps 'bilingual.flash.translation-failed
+                          (job-error-message result)))
              (clear-pending st p) '())]
     [(not (and (list? result) (= (length result) 7)))
      (values world (clear-pending st p) '())]
@@ -778,8 +780,8 @@
     [(job-error? result)
      (values (flash-world
               world
-              (format "bilingual: translation failed: ~a"
-                      (job-error-message result)))
+              (i18n:tr caps 'bilingual.flash.translation-failed
+                          (job-error-message result)))
              (clear-pending st p) '())]
     [(not (and (list? result) (= (length result) 11)))
      (values world (clear-pending st p) '())]
@@ -849,8 +851,8 @@
     [(job-error? result)
      (values (flash-world
               world
-              (format "bilingual: line retranslate failed: ~a"
-                      (job-error-message result)))
+              (i18n:tr caps 'bilingual.flash.line-retranslate-failed
+                          (job-error-message result)))
              (clear-pending st p) '())]
     [(not (and (list? result) (= (length result) 8)))
      (values world (clear-pending st p) '())]
@@ -879,7 +881,7 @@
                 (if p* (state-set-pair st p*) (clear-pending st p))
                 '())])]))
 
-(define (handle-word-job caps world st ev)
+(define (handle-word-job caps world st ev translator)
   (define id (list-ref ev 1))
   (define lex (state-lexicon st))
   (cond
@@ -892,8 +894,8 @@
        [(job-error? result)
         (values (flash-world
                  world
-                 (format "bilingual: word translation failed: ~a"
-                         (job-error-message result)))
+                 (i18n:tr caps 'bilingual.flash.word-translation-failed
+                              (job-error-message result)))
                 st0 '())]
        [(not (and (list? result) (= (length result) 2)))
         (values world st0 '())]
@@ -906,39 +908,38 @@
           [else
            (define-values (lex* added conflicts)
              (lexicon-merge lex0 entries
-                            (translator-forward default-translator)
-                            (translator-inverse default-translator)))
+                            (translator-forward translator)
+                            (translator-inverse translator)))
            (define st1 (state-set-lexicon st0 lex*))
            (cond
              [(null? added)
               (values (flash-world
                        world
                        (if (null? conflicts)
-                           "bilingual: no word translations added"
-                           (format "bilingual: ~a word translation conflict(s)"
-                                   (length conflicts))))
+                           (i18n:tr caps 'bilingual.flash.no-word-translations)
+                           (i18n:tr caps 'bilingual.flash.word-conflicts
+                               (length conflicts))))
                       st1 '())]
              [else
-              (define new-tr (lexicon->translator lex*))
+              (define new-tr (lexicon->translator translator lex*))
               (define-values (w1 st2 fx2)
                 (update-pairs-after-lexicon! caps world st1 added new-tr))
               (values (flash-world
                        w1
-                       (format "bilingual: added ~a words~a"
+                       (i18n:tr caps 'bilingual.flash.added-words
                                (length added)
                                (if (null? conflicts)
                                    ""
-                                   (format " (~a conflicts)"
-                                           (length conflicts)))))
+                                   (i18n:tr caps 'bilingual.flash.conflicts-suffix (length conflicts)))))
                       st2 fx2)])])])]))
 
-(define (handle-job caps world ps ev)
+(define (handle-job caps world ps ev translator)
   (define kind (list-ref ev 2))
   (define st (decode-ps ps))
   (cond
     [(not (bilingual-state? st)) (values world ps '())]
     [(eq? kind 'bilingual-word-translate)
-     (define-values (w1 st1 fx1) (handle-word-job caps world st ev))
+     (define-values (w1 st1 fx1) (handle-word-job caps world st ev translator))
      (values w1 (encode-ps st1) fx1)]
     [(eq? kind 'bilingual-translate)
      (define-values (w1 st1 fx1) (handle-full-job caps world st ev))
@@ -953,29 +954,30 @@
 
 ;;; ════════════════ 动态词翻译请求（公开） ════════════════
 
-(define (bilingual-request-word-translations! caps world ps)
+(define (bilingual-request-word-translations! caps world ps
+                                              [translator default-translator])
   (define st (decode-ps ps))
   (cond
     [(not (bilingual-state? st))
-     (values (flash-world world "bilingual: plugin state missing") ps '())]
+     (values (flash-world world (i18n:tr caps 'bilingual.flash.plugin-state-missing)) ps '())]
     [else
      (define lex (state-lexicon st))
      (cond
        [(lexicon-job-id lex)
-        (values (flash-world world "bilingual: word translation already running")
+        (values (flash-world world (i18n:tr caps 'bilingual.flash.word-translation-running))
                 ps '())]
        [else
         (define vid (q-focus-view-id world))
         (define did (and vid (q-view-doc-id world vid)))
         (cond
           [(not did)
-           (values (flash-world world "bilingual: no focused view") ps '())]
+           (values (flash-world world (i18n:tr caps 'bilingual.flash.no-focused-view)) ps '())]
           [(not (eq? (q-doc-role world did) 'user))
-           (values (flash-world world "bilingual: focus is not a user document")
+           (values (flash-world world (i18n:tr caps 'bilingual.flash.focus-not-user-doc))
                    ps '())]
           [else
            (define words (bilingual-word-candidates world did))
-           (define known (translator-forward default-translator))
+           (define known (translator-forward translator))
            (define unknown
              (for/list ([w (in-list words)]
                         #:unless (hash-has-key? known w)
@@ -985,7 +987,7 @@
            (define batch (take unknown (min 200 (length unknown))))
            (cond
              [(null? batch)
-              (values (flash-world world "bilingual: no new words") ps '())]
+              (values (flash-world world (i18n:tr caps 'bilingual.flash.no-new-words)) ps '())]
              [else
               (define lex1 (lexicon-add-pending lex batch))
               (define generation (lexicon-generation lex1))
@@ -993,11 +995,11 @@
               (define context (list (cons 'path (and r (resource-path r)))
                                     (cons 'lang 'racket)))
               (define payload
-                (list (translator-id default-translator) generation batch context))
+                (list (translator-id translator) generation batch context))
               (define-values (w1 fx1 job)
                 (submit-job! caps world 'bilingual-word-translate
                              payload
-                             (list (translator-id default-translator)
+                             (list (translator-id translator)
                                    generation)))
               (define lex2 (lexicon-set-job-id lex1 (job-id job)))
               (define st1 (state-set-lexicon st lex2))
@@ -1005,7 +1007,7 @@
               (values (plugin-state-set
                        (flash-world
                         w1
-                        (format "bilingual: translating ~a words" (length batch)))
+                        (i18n:tr caps 'bilingual.flash.translating-words (length batch)))
                        'bilingual ps1)
                       ps1
                       fx1)])])])]))
@@ -1068,32 +1070,33 @@
   (define mdid (pair-mirror-doc-id p))
   (cond
     [(not (q-doc world mdid))
-     (values world st "bilingual: mirror missing")]
+     (values world st (i18n:tr caps 'bilingual.flash.mirror-missing))]
     [(view-attached? world mvid)
      (define-values (w1 fx1 ok?) (world-focus-view-if-attached! world mvid))
-     (values w1 st (if ok? "bilingual: mirror focused"
-                       "bilingual: mirror is detached"))]
+     (values w1 st (if ok?
+                           (i18n:tr caps 'bilingual.flash.mirror-focused)
+                           (i18n:tr caps 'bilingual.flash.mirror-detached)))]
     [else
      (define src-vid (attached-source-view-id world (pair-source-doc-id p)))
      (cond
        [(not src-vid)
-        (values world st "bilingual: source view is detached; place source first")]
+        (values world st (i18n:tr caps 'bilingual.flash.source-view-detached))]
        [else
         (define-values (w1 attached?) (attach-mirror-view! world src-vid mvid))
         (cond
-          [(not attached?) (values w1 st "bilingual: cannot reattach mirror view")]
+          [(not attached?) (values w1 st (i18n:tr caps 'bilingual.flash.cannot-reattach-mirror))]
           [else
            (define-values (w2 fx2 ok?) (world-focus-view-if-attached! w1 mvid))
-           (values w2 st "bilingual: mirror reattached")])])]))
+           (values w2 st (i18n:tr caps 'bilingual.flash.mirror-reattached))])])]))
 
-(define (toggle-bilingual-command caps world ps)
+(define (toggle-bilingual-command caps world ps translator)
   (define st (decode-ps ps))
   (define vid (q-focus-view-id world))
   (define did (and vid (q-view-doc-id world vid)))
   (cond
     [(not (bilingual-state? st)) (values world ps '())]
     [(not did)
-     (values (flash-world world "bilingual: no focused view") ps '())]
+     (values (flash-world world (i18n:tr caps 'bilingual.flash.no-focused-view)) ps '())]
     [else
      (define doc (q-doc world did))
      (define role (and doc (doc-role doc)))
@@ -1103,7 +1106,7 @@
         (define mode (and r (resource-mode r)))
         (cond
           [(not (eq? mode 'racket))
-           (values (flash-world world "bilingual: focus is not a Racket buffer")
+           (values (flash-world world (i18n:tr caps 'bilingual.flash.focus-not-racket))
                    ps '())]
           [else
            (define p (pair-for-source st did))
@@ -1114,7 +1117,7 @@
               (values (flash-world w1 msg) (encode-ps st1) '())]
              [else
               (define-values (w1 st1 msg opened?)
-                (open-pair! caps world st vid did doc r))
+                (open-pair! caps world st vid did doc r translator))
               (values (flash-world w1 msg)
                       (encode-ps st1)
                       '())])])]
@@ -1124,12 +1127,12 @@
           [p
            (define-values (w1 st1)
              (close-pair! caps world st p #:focus-source? #t))
-           (values (flash-world w1 "bilingual: closed") (encode-ps st1) '())]
+           (values (flash-world w1 (i18n:tr caps 'bilingual.flash.closed)) (encode-ps st1) '())]
           [else
-           (values (flash-world world "bilingual: mirror is not paired")
+           (values (flash-world world (i18n:tr caps 'bilingual.flash.mirror-not-paired))
                    ps '())])]
        [else
-        (values (flash-world world "bilingual: not a text buffer") ps '())])]))
+        (values (flash-world world (i18n:tr caps 'bilingual.flash.not-text-buffer)) ps '())])]))
 
 (define (full-translate-command caps world ps)
   (define st (decode-ps ps))
@@ -1147,7 +1150,7 @@
               [else #f])))
      (cond
        [(not p)
-        (values (flash-world world "bilingual: no pair for this buffer") ps '())]
+        (values (flash-world world (i18n:tr caps 'bilingual.flash.no-pair)) ps '())]
        [else
         (define old-tid (pair-timer-id p))
         (define p1
@@ -1161,7 +1164,7 @@
           [(q-async? world)
            (define-values (w1 st2 fx1)
              (submit-projection-job! caps world st1 p1 #:force-full? #t))
-           (values (flash-world w1 "bilingual: full translation started")
+           (values (flash-world w1 (i18n:tr caps 'bilingual.flash.full-translation-started))
                    (encode-ps st2)
                    (append (if old-tid
                                (list (effect 'timer/cancel old-tid))
@@ -1169,7 +1172,7 @@
                            fx1))]
           [else
            (define-values (w1 st2) (full-project-pair-sync world st1 p1))
-           (values (flash-world w1 "bilingual: full translation done")
+           (values (flash-world w1 (i18n:tr caps 'bilingual.flash.full-translation-done))
                    (encode-ps st2) '())])])]))
 
 ;;; ════════════════ services / plugin ════════════════
@@ -1179,20 +1182,19 @@
 
 (define (snapshot-translator snapshot tr-id)
   (define st (snapshot-bilingual-state snapshot))
-  (and st
-       (equal? tr-id default-translator-id)
-       (lexicon->translator (state-lexicon st))))
+  (define base (and tr-id (translator-for-id tr-id)))
+  (and st base (lexicon->translator base (state-lexicon st))))
 
-(define (bilingual-translate-service snapshot payload)
+(define (bilingual-translate-service snapshot payload i18n)
   (define-values (source-doc-id version tr-id _tr-version)
     (apply values payload))
   (define tr (snapshot-translator snapshot tr-id))
   (define doc (q-doc snapshot source-doc-id))
   (cond
-    [(not tr) (job-error (format "bilingual: unknown translator ~a" tr-id))]
+    [(not tr) (job-error (i18n-tr i18n 'bilingual.job.unknown-translator tr-id))]
     [(or (not doc)
          (not (equal? (q-doc-content-version snapshot source-doc-id) version)))
-     (job-error "bilingual: doc version mismatch")]
+     (job-error (i18n-tr i18n 'bilingual.job.doc-version-mismatch))]
     [else
      (define source-lines (split-lines (doc-text doc)))
      (define source-faces (source-face-lines snapshot source-doc-id source-lines))
@@ -1202,7 +1204,7 @@
            (map car translated)
            (map cdr translated))]))
 
-(define (bilingual-translate-edit-service snapshot payload)
+(define (bilingual-translate-edit-service snapshot payload i18n)
   (define-values (source-doc-id version tr-id _tr-version)
     (apply values payload))
   (define tr (snapshot-translator snapshot tr-id))
@@ -1210,10 +1212,10 @@
   (define st (snapshot-bilingual-state snapshot))
   (define p (and st (pair-for-source st source-doc-id)))
   (cond
-    [(not tr) (job-error (format "bilingual: unknown translator ~a" tr-id))]
+    [(not tr) (job-error (i18n-tr i18n 'bilingual.job.unknown-translator tr-id))]
     [(or (not doc) (not p)
          (not (equal? (q-doc-content-version snapshot source-doc-id) version)))
-     (job-error "bilingual: doc/pair version mismatch")]
+     (job-error (i18n-tr i18n 'bilingual.job.doc-pair-version-mismatch))]
     [else
      (define old-lines (pair-source-lines p))
      (define new-lines (split-lines (doc-text doc)))
@@ -1228,16 +1230,16 @@
            (map car translated)
            (map cdr translated))]))
 
-(define (bilingual-retranslate-lines-service snapshot payload)
+(define (bilingual-retranslate-lines-service snapshot payload i18n)
   (define-values (source-doc-id version tr-id _tr-version dirty-lines)
     (apply values payload))
   (define tr (snapshot-translator snapshot tr-id))
   (define doc (q-doc snapshot source-doc-id))
   (cond
-    [(not tr) (job-error (format "bilingual: unknown translator ~a" tr-id))]
+    [(not tr) (job-error (i18n-tr i18n 'bilingual.job.unknown-translator tr-id))]
     [(or (not doc)
          (not (equal? (q-doc-content-version snapshot source-doc-id) version)))
-     (job-error "bilingual: doc version mismatch")]
+     (job-error (i18n-tr i18n 'bilingual.job.doc-version-mismatch))]
     [else
      (define source-lines (split-lines (doc-text doc)))
      (define source-faces (source-face-lines snapshot source-doc-id source-lines))
@@ -1251,14 +1253,26 @@
            (map car translated)
            (map cdr translated))]))
 
-(define translate-service-obj
-  (service 'bilingual-translate bilingual-translate-service))
-(define translate-edit-service-obj
-  (service 'bilingual-translate-edit bilingual-translate-edit-service))
-(define retranslate-service-obj
-  (service 'bilingual-retranslate-lines bilingual-retranslate-lines-service))
-
-(define (make-bilingual-plugin #:word-translator [word-translator #f])
+(define (make-bilingual-plugin #:word-translator [word-translator #f]
+                                #:target-language [target-language #f]
+                                #:i18n [i18n #f])
+  (define translator
+    (or (and target-language
+             (translator-for-target-language target-language))
+        default-translator))
+  (define i18n* (or i18n (make-i18n-for-locale "en")))
+  (define translate-service-obj
+    (service 'bilingual-translate
+             (lambda (snapshot payload)
+               (bilingual-translate-service snapshot payload i18n*))))
+  (define translate-edit-service-obj
+    (service 'bilingual-translate-edit
+             (lambda (snapshot payload)
+               (bilingual-translate-edit-service snapshot payload i18n*))))
+  (define retranslate-service-obj
+    (service 'bilingual-retranslate-lines
+             (lambda (snapshot payload)
+               (bilingual-retranslate-lines-service snapshot payload i18n*))))
   (define (word-service payload)
     (define generation (list-ref payload 1))
     (define entries
@@ -1266,11 +1280,19 @@
           (word-translator payload)
           '()))
     (list generation (if (list? entries) entries '())))
+  (define named-commands
+    (list
+     (cons 'bilingual/toggle
+           (make-guarded-command
+            #:when (lambda (caps world ps) (eq? (q-focus-pane-kind world) 'editor))
+            #:run (lambda (caps world ps)
+                    (toggle-bilingual-command caps world ps translator))))
+     (cons 'bilingual/full-translate full-translate-command)))
   (make-plugin
    #:id 'bilingual
    #:state (encode-ps (make-bilingual-state))
    #:theme bilingual-theme
-   #:help-lines bilingual-help-lines
+   #:named-commands named-commands
    #:hooks
    (list
     (make-hook #:owner 'bilingual
@@ -1291,18 +1313,9 @@
                     translate-edit-service-obj
                     retranslate-service-obj
                     (service 'bilingual-word-translate word-service))
-   #:handle-job handle-job
+   #:handle-job (lambda (caps world ps ev)
+                  (handle-job caps world ps ev translator))
    #:handle-timer handle-timer
-   #:actions (list (cons 'bilingual/replace-source replace-source-action))
-   #:commands
-   (list
-    (command-group
-     'global
-     (keys
-      [(key 'l 'alt)
-       (make-guarded-command
-        #:when (lambda (caps world ps) (eq? (q-focus-pane-kind world) 'editor))
-        #:run toggle-bilingual-command)]
-      [(key 'x 'ctrl) (key 't) full-translate-command])))))
+   #:actions (list (cons 'bilingual/replace-source replace-source-action))))
 
 (define bilingual-plugin (make-bilingual-plugin))

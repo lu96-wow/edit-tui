@@ -9,6 +9,7 @@
 (require (except-in racket/list range)
          racket/path
          racket/string
+         racket/runtime-path
          "../api/value.rkt"
          "../api/plugin.rkt"
          "../api/query.rkt"
@@ -20,7 +21,11 @@
          "../api/resource.rkt"
          "../api/fs.rkt"
          "../config/filetree/theme.rkt"
-         "../config/filetree/help.rkt")
+         "../rebuild/messages/plugin.rkt")
+
+(define-runtime-path config-dir-path "../config")
+(define default-config-root
+  (path->string (simplify-path (path->complete-path config-dir-path))))
 
 (provide make-filetree-plugin
          filetree-plugin-state?
@@ -34,10 +39,12 @@
 
 ;; state = 命名记录 (filetree-state (schema . 1) (root . ...)
 ;;                                  (expanded . ((path . #t) ...)) ...)
-(define (ft-state root expanded)
+(define (ft-state root config-root expanded)
   (make-record 'filetree-state
                (list (cons 'schema 1)
                      (cons 'root root)
+                     (cons 'workspace-root root)
+                     (cons 'config-root config-root)
                      (cons 'expanded expanded)
                      (cons 'show-hidden? #f)
                      (cons 'rows '())
@@ -57,6 +64,8 @@
   (q-display-view-id-for world 'filetree 'main))
 
 (define (ft-root ps) (record-ref ps 'root))
+(define (ft-workspace-root ps) (record-ref ps 'workspace-root (ft-root ps)))
+(define (ft-config-root ps) (record-ref ps 'config-root (ft-workspace-root ps)))
 (define (ft-expanded ps) (record-ref ps 'expanded '()))
 (define (ft-hidden? ps) (record-ref ps 'show-hidden? #f))
 (define (ft-rows ps) (record-ref ps 'rows '()))
@@ -281,7 +290,7 @@
     [(and (ft-pending ps) (not (equal? id (ft-pending ps))))
      (values world ps '())]
     [(job-error? result)
-     (values (flash-world world "filetree scan failed")
+     (values (flash-world world (tr caps 'filetree.flash.scan-failed))
              (ft-set ps 'pending #f) '())]
     [(not (and (pair? tag) (eq? (car tag) 'filetree-scan)
                (equal? (cadr tag) (ft-key ps))))
@@ -293,10 +302,10 @@
      (define ps* (ft-set-many ps (cons 'rows rows) (cons 'pending #f)))
      (write-ft-view world ps* rows)]))
 
-(define (search-message world query matches truncated?)
+(define (search-message caps world query matches truncated?)
   (cond
-    [(null? matches) (flash-world world (format "find: no match: ~a" query))]
-    [truncated? (flash-world world (format "find: ~a+ matches" 200))]
+    [(null? matches) (flash-world world (tr caps 'filetree.flash.find-no-match query))]
+    [truncated? (flash-world world (tr caps 'filetree.flash.find-truncated 200))]
     [else world]))
 
 (define (apply-search-result caps world ps query matches truncated?)
@@ -306,7 +315,7 @@
                  (cons 'find-matches matches) (cons 'find-index 0)
                  (cons 'find-truncated? truncated?)))
   (define first-path (and (pair? matches) (car matches)))
-  (define w* (search-message world query matches truncated?))
+  (define w* (search-message caps world query matches truncated?))
   (cond
     [(not first-path) (values w* base '())]
     [else
@@ -332,7 +341,7 @@
            ps))
      (values world ps* '())]
     [(job-error? result)
-     (values (flash-world world "filetree find failed")
+     (values (flash-world world (tr caps 'filetree.flash.find-failed))
              (ft-set-many ps (cons 'find-pending #f) (cons 'find-stale? #f))
              '())]
     [(not (and (list? result) (= (length result) 2) (list? (car result))))
@@ -356,7 +365,7 @@
   (define row (current-row world ps))
   (define vid (filetree-view-id world))
   (cond
-    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(not row) (values (flash-world world (tr caps 'filetree.flash.no-line)) ps '())]
     [(eq? (row-kind row) 'file)
      (values world ps (list (action 'open-file (row-path row))))]
     [else
@@ -380,7 +389,7 @@
 (define (refresh-command caps world ps)
   (define vid (filetree-view-id world))
   (define row (current-row world ps))
-  (values (flash-world world "filetree refreshed")
+  (values (flash-world world (tr caps 'filetree.flash.refreshed))
           (refresh-state ps (and row (row-path row))
                          (q-view-point-column world vid))
           '()))
@@ -397,7 +406,7 @@
 (define (find-command caps world ps)
   (define vid (filetree-view-id world))
   (define prev (or (ft-find-query ps) ""))
-  (values (input-open world 'filetree-find "Find file: " (list 'filetree-find vid)
+  (values (input-open world 'filetree-find (tr caps 'filetree.prompt.find) (list 'filetree-find vid)
                       #:text prev)
           ps '()))
 
@@ -413,10 +422,12 @@
 (define (create-command caps world ps kind)
   (define row (current-row world ps))
   (cond
-    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(not row) (values (flash-world world (tr caps 'filetree.flash.no-line)) ps '())]
     [else
      (define parent (row-parent-directory ps row))
-     (define prompt (if (eq? kind 'file) "New file: " "New directory: "))
+     (define prompt (if (eq? kind 'file)
+                         (tr caps 'filetree.prompt.new-file)
+                         (tr caps 'filetree.prompt.new-directory)))
      (define ikind (if (eq? kind 'file)
                        'filetree-create-file
                        'filetree-create-dir))
@@ -427,36 +438,36 @@
 (define (delete-command caps world ps)
   (define row (current-row world ps))
   (cond
-    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(not row) (values (flash-world world (tr caps 'filetree.flash.no-line)) ps '())]
     [(eq? (row-kind row) 'root)
-     (values (flash-world world "filetree: cannot delete root") ps '())]
+     (values (flash-world world (tr caps 'filetree.flash.cannot-delete-root)) ps '())]
     [else
      (define path (row-path row))
      (define kind (row-kind row))
      (values (input-open world 'filetree-delete-confirm
-                         (format "Delete ~a? (y/n) " path)
+                         (tr caps 'filetree.prompt.delete path)
                          (list 'filetree-delete kind path))
              ps '())]))
 
 (define (rename-command caps world ps)
   (define row (current-row world ps))
   (cond
-    [(not row) (values (flash-world world "filetree: no line") ps '())]
+    [(not row) (values (flash-world world (tr caps 'filetree.flash.no-line)) ps '())]
     [(eq? (row-kind row) 'root)
-     (values (flash-world world "filetree: cannot rename root") ps '())]
+     (values (flash-world world (tr caps 'filetree.flash.cannot-rename-root)) ps '())]
     [else
      (define path (row-path row))
      (define name
        (let ([n (file-name-from-path (string->path path))])
          (if n (path->string n) path)))
      (values (input-open world 'filetree-rename
-                         (format "Rename ~a to: " name)
+                         (tr caps 'filetree.prompt.rename name)
                          (list 'filetree-rename path (row-kind row))
                          #:text name)
              ps '())]))
 
 (define (clear-find-command caps world ps)
-  (values (flash-world world "filetree find cleared")
+  (values (flash-world world (tr caps 'filetree.flash.find-cleared))
           (clear-find-state ps)
           '()))
 
@@ -465,7 +476,7 @@
   (cond
     [(null? matches)
      (if (ft-find-query ps)
-         (values (flash-world world "find: no matches") ps '())
+         (values (flash-world world (tr caps 'filetree.flash.find-no-matches)) ps '())
          (values world ps '()))]
     [else
      (define n (length matches))
@@ -478,7 +489,7 @@
                     (cons 'key #f)
                     (cons 'pending-cursor path)
                     (cons 'pending-column #f)))
-     (values (flash-world world (format "find ~a/~a" (add1 idx) n))
+     (values (flash-world world (tr caps 'filetree.flash.find-position (add1 idx) n))
              ps*
              '())]))
 
@@ -508,7 +519,7 @@
        (not (string=? name ".."))
        (not (regexp-match? #rx"[/\\]" name))))
 
-(define (reopen-input-after-io-failure world detail)
+(define (reopen-input-after-io-failure caps world detail)
   (define op-kind (car detail))
   (cond
     [(q-modal world) world]
@@ -520,7 +531,9 @@
        (let ([p (path-only (string->path target))])
          (if (path? p) (path->string p) (q-workspace-root world))))
      (define ikind (if (eq? kind 'file) 'filetree-create-file 'filetree-create-dir))
-     (define prompt (if (eq? kind 'file) "New file: " "New directory: "))
+     (define prompt (if (eq? kind 'file)
+                         (tr caps 'filetree.prompt.new-file)
+                         (tr caps 'filetree.prompt.new-directory)))
      (input-open world ikind prompt (list 'filetree-create kind parent) #:text text)]
     [(eq? op-kind 'rename)
      (define old-path (cadr detail))
@@ -530,7 +543,7 @@
        (let ([n (file-name-from-path (string->path old-path))])
          (if n (path->string n) (path->string old-path))))
      (input-open world 'filetree-rename
-                 (format "Rename ~a to: " old-name)
+                 (tr caps 'filetree.prompt.rename old-name)
                  (list 'filetree-rename old-path old-kind)
                  #:text text)]
     [(eq? op-kind 'delete)
@@ -538,7 +551,7 @@
      (define path (caddr detail))
      (define text (if (>= (length detail) 4) (cadddr detail) ""))
      (input-open world 'filetree-delete-confirm
-                 (format "Delete ~a? (y/n) " path)
+                 (tr caps 'filetree.prompt.delete path)
                  (list 'filetree-delete kind path)
                  #:text text)]
     [else world]))
@@ -553,10 +566,10 @@
      (define target (caddr detail))
      (define msg
        (case op-kind
-         [(create) (format "create failed: ~a" target)]
-         [(rename) (format "rename failed: ~a" target)]
-         [(delete) (format "delete failed: ~a" target)]
-         [else (format "~a failed: ~a" op-kind data)]))
+         [(create) (tr caps 'filetree.flash.create-failed target)]
+         [(rename) (tr caps 'filetree.flash.rename-failed target)]
+         [(delete) (tr caps 'filetree.flash.delete-failed target)]
+         [else (tr caps 'filetree.flash.op-failed op-kind data)]))
      (define ctx
        (case op-kind
          [(create) (list 'filetree-create target)]
@@ -565,7 +578,7 @@
          [else (list 'filetree-op op-kind)]))
      (define w-err (record-io-error! world ctx (format "~a" data)))
      (define w-flash (flash-world w-err msg))
-     (values (reopen-input-after-io-failure w-flash detail) ps '())]
+     (values (reopen-input-after-io-failure caps w-flash detail) ps '())]
     [else
      (define-values (w-base fx1)
        (case op-kind
@@ -594,10 +607,10 @@
                     (cons 'pending-column #f)))
      (define msg
        (case op-kind
-         [(create) (format "created: ~a" target)]
-         [(rename) (format "renamed: ~a -> ~a" (cadr detail) (caddr detail))]
-         [(delete) (format "deleted: ~a" (caddr detail))]
-         [else "filetree updated"]))
+         [(create) (tr caps 'filetree.flash.created target)]
+         [(rename) (tr caps 'filetree.flash.renamed (cadr detail) (caddr detail))]
+         [(delete) (tr caps 'filetree.flash.deleted (caddr detail))]
+         [else (tr caps 'filetree.flash.updated)]))
      (values (flash-world w-base msg) ps* fx1)]))
 
 (define (emit-io-request world ps effect-builder detail)
@@ -617,7 +630,7 @@
   (define name (string-trim text))
   (cond
     [(not (valid-new-name? name))
-     (values (flash-world world "filetree: invalid name") ps '())]
+     (values (flash-world world (tr caps 'filetree.flash.invalid-name)) ps '())]
     [else
      (define target (resource-normalize-path
                      (build-path (string->path parent) name)))
@@ -641,7 +654,7 @@
       (if n (path->string n) (path->string old-path))))
   (cond
     [(not (valid-new-name? name))
-     (values (flash-world world "filetree: invalid name") ps '())]
+     (values (flash-world world (tr caps 'filetree.flash.invalid-name)) ps '())]
     [(string=? name old-name)
      (values (input-close world) ps '())]
     [else
@@ -661,7 +674,7 @@
   (define answer (string-downcase (string-trim text)))
   (cond
     [(not (member answer '("y" "n")))
-     (values (flash-world world "answer: y / n") ps '())]
+     (values (flash-world world (tr caps 'core.flash.answer-y-n)) ps '())]
     [(string=? answer "n")
      (values (input-close world) ps '())]
     [else
@@ -785,68 +798,59 @@
                                hidden-entry?))
                 (list matches truncated?)]))))
 
+(define (toggle-config-root-command caps world ps)
+  (define in-config? (equal? (ft-root ps) (ft-config-root ps)))
+  (define target (if in-config? (ft-workspace-root ps) (ft-config-root ps)))
+  (define ps* (ft-set-many
+               (clear-find-state ps)
+               (cons 'root target)
+               (cons 'expanded (expanded-add (ft-expanded ps) target))
+               (cons 'pending #f)
+               (cons 'key #f)
+               (cons 'pending-cursor #f)
+               (cons 'pending-column #f)))
+  (define-values (w* fx _ok?) (world-focus-view-if-attached! world (filetree-view-id world)))
+  (values (flash-world w* (if in-config?
+                              "filetree: workspace directory"
+                              "filetree: config directory"))
+          ps* fx))
+
 (define (make-filetree-plugin #:root [root (current-directory)]
+                              #:config-root [config-root default-config-root]
                               #:hidden-entry? [hidden-entry? default-hidden-entry?])
   (define root* (path->string (simplify-path (path->complete-path root))))
+  (define config-root*
+    (path->string (simplify-path (path->complete-path config-root))))
+  (define (ft-guard run)
+    (make-guarded-command
+     #:when (lambda (caps world ps) (ft-focused? world ps))
+     #:run run))
+  (define named-commands
+    (list
+     (cons 'filetree/open (ft-guard (lambda (caps world ps) (enter-command caps world ps))))
+     (cons 'filetree/refresh (ft-guard (lambda (caps world ps) (refresh-command caps world ps))))
+     (cons 'filetree/toggle-hidden (ft-guard (lambda (caps world ps) (toggle-hidden-command caps world ps))))
+     (cons 'filetree/find (ft-guard (lambda (caps world ps) (find-command caps world ps))))
+     (cons 'filetree/clear-find
+           (make-guarded-command
+            #:when (lambda (caps world ps)
+                     (and (ft-focused? world ps)
+                          (filetree-plugin-state? ps)
+                          (or (ft-find-query ps)
+                              (pair? (ft-find-matches ps)))))
+            #:run (lambda (caps world ps) (clear-find-command caps world ps))))
+     (cons 'filetree/find-prev (ft-guard (lambda (caps world ps) (find-step-command caps world ps -1))))
+     (cons 'filetree/find-next (ft-guard (lambda (caps world ps) (find-step-command caps world ps 1))))
+     (cons 'filetree/new-file (ft-guard (lambda (caps world ps) (create-command caps world ps 'file))))
+     (cons 'filetree/new-directory (ft-guard (lambda (caps world ps) (create-command caps world ps 'dir))))
+     (cons 'filetree/rename (ft-guard (lambda (caps world ps) (rename-command caps world ps))))
+     (cons 'filetree/delete (ft-guard (lambda (caps world ps) (delete-command caps world ps))))
+     (cons 'filetree/config-dir toggle-config-root-command)))
   (make-plugin
    #:id 'filetree
-   #:state (ft-state root* (expanded-add '() root*))
-   #:command-scope 'filetree
+   #:state (ft-state root* config-root* (expanded-add '() root*))
+   #:named-commands named-commands
    #:display-scopes (list (list 'main 'filetree))
-   #:commands
-   (keys
-    [(key 'enter)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (enter-command caps world ps)))]
-    [(key 'escape)
-     (make-guarded-command
-      #:when (lambda (caps world ps)
-               (and (ft-focused? world ps)
-                    (filetree-plugin-state? ps)
-                    (or (ft-find-query ps)
-                        (pair? (ft-find-matches ps)))))
-      #:run (lambda (caps world ps) (clear-find-command caps world ps)))]
-    [(key 'up 'ctrl)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (find-step-command caps world ps -1)))]
-    [(key 'down 'ctrl)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (find-step-command caps world ps 1)))]
-    [(key 'r 'ctrl)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (refresh-command caps world ps)))]
-    [(key 'h 'ctrl)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (toggle-hidden-command caps world ps)))]
-    [(key 'f 'ctrl) (key 's)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (find-command caps world ps)))]
-    [(key 'f 'ctrl) (key 'n)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (create-command caps world ps 'file)))]
-    [(key 'f 'ctrl) (key 'f 'ctrl) (key 'n)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (create-command caps world ps 'dir)))]
-    [(key 'f 'ctrl) (key 'd)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (delete-command caps world ps)))]
-    [(key 'f 'ctrl) (key 'r)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (rename-command caps world ps)))]
-    [(key 'f 'ctrl) (key 'l)
-     (make-guarded-command
-      #:when (lambda (caps world ps) (ft-focused? world ps))
-      #:run (lambda (caps world ps) (refresh-command caps world ps)))])
    #:actions (list (cons 'filetree/find-submit find-submit-action)
                    (cons 'filetree/io-done io-done-action))
    #:input-handlers
@@ -860,7 +864,6 @@
          (cons 'filetree-rename input-submit-rename)
          (cons 'filetree-delete-confirm input-submit-delete))
    #:theme filetree-theme
-   #:help-lines filetree-help-lines
    #:services (list (make-filetree-scan-service hidden-entry?)
                     (make-filetree-search-service hidden-entry?))
    #:sync sync-filetree

@@ -32,14 +32,17 @@
          program-display-scopes
          program-doc-binding
          program-theme
-         program-help-lines
+         program-i18n
+         program-named-descriptor
+         program-host-command-tables
          program-service-registry)
 
 (struct command-impl (kind run guard) #:transparent)
 (struct program
   (plugins all-hooks hook-table command-tables mode-tables command-impls
    action-handlers view-scopes display-scopes layout-config services service-registry
-   extra-services input-handlers theme help-lines)
+   extra-services input-handlers theme host-command-tables
+   named-descriptors i18n)
   #:transparent)
 (struct caps (program) #:transparent)
 (define (make-caps p) (caps p))
@@ -58,6 +61,9 @@
 
 (define (program-command-impl p owner id)
   (hash-ref (program-command-impls p) (cons owner id) #f))
+
+(define (program-named-descriptor p owner id)
+  (hash-ref (program-named-descriptors p) (cons owner id) #f))
 
 (define (program-action-handler p kind)
   (hash-ref (program-action-handlers p) kind #f))
@@ -159,24 +165,56 @@
 
 (define (make-program #:plugins [plugins '()]
                       #:layout-config [layout-config default-layout-config]
-                      #:services [extra-services '()])
+                      #:services [extra-services '()]
+                      #:host-command-tables [host-command-tables #f]
+                      #:keymap-command-tables [keymap-command-tables #f]
+                      #:keymap-mode-tables [keymap-mode-tables #f]
+                      #:i18n [i18n #f])
   (define impls (hash))
+  (define named-descriptors (hash))
   (define mode-tables (hash))
   (define command-tables (hash))
   (define idx 0)
+  (define (set-named-descriptor! owner id desc)
+    (set! named-descriptors (hash-set named-descriptors (cons owner id) desc)))
+  (define (compile-named-command owner id value)
+    (cond
+      [(procedure? value)
+       (set! impls (hash-set impls (cons owner id)
+                              (command-impl 'plain value #f)))
+       (set-named-descriptor! owner id (list 'plugin-cmd owner id))]
+      [(guarded-command? value)
+       (set! impls (hash-set impls (cons owner id)
+                              (command-impl 'guarded
+                                            (guarded-command-run value)
+                                            (guarded-command-when-fn value))))
+       (set-named-descriptor! owner id (list 'guarded owner id))]
+      [(mode-exit-command? value)
+       (set-named-descriptor! owner id '(mode-exit))]
+      [(mode-command? value)
+       (define-values (desc i* m* x*)
+         (compile-one owner value impls mode-tables idx))
+       (set! impls i*) (set! mode-tables m*) (set! idx x*)
+       (set-named-descriptor! owner id desc)]
+      [else
+       (error 'make-program
+              "named-command 必须是 procedure/guarded/mode-command/mode-exit：~a/~a"
+              owner id)]))
   (for ([p (in-list plugins)])
     (define owner (plugin-spec-id p))
-    (for ([g (in-list (plugin-command-groups p))])
-      (define scope (command-group-scope g))
-      (define-values (tbl i* m* x*)
-        (compile-command-table owner (command-group-table g)
-                               impls mode-tables idx))
-      (set! impls i*) (set! mode-tables m*) (set! idx x*)
+    (for ([kv (in-list (plugin-spec-named-commands p))])
+      (compile-named-command owner (car kv) (cdr kv))))
+  ;; 合并 rebuild 装配从 config/keymap 生成的有效插件命令表 / 模式表。
+  (when keymap-command-tables
+    (for ([(scope tbl) (in-hash keymap-command-tables)])
       (define old (hash-ref command-tables scope command-table-empty))
       (define merged
         (for/fold ([t old]) ([b (in-list (command-table-bindings tbl))])
           (add-entries t (car b) (cadr b))))
       (set! command-tables (hash-set command-tables scope merged))))
+  (when keymap-mode-tables
+    (for ([(key tbl) (in-hash keymap-mode-tables)])
+      (set! mode-tables (hash-set mode-tables key tbl))))
   (define all-hooks (plugins->hooks plugins))
   (define action-handlers
     (for/fold ([h (hash)]) ([a (in-list (plugins->action-handlers plugins))])
@@ -208,4 +246,6 @@
            layout-config all-services (make-service-registry all-services)
            extra-services input-handlers
            (plugins->theme plugins)
-           (plugins->help-lines plugins)))
+           host-command-tables
+           named-descriptors
+           i18n))

@@ -22,8 +22,9 @@
          "docs-model.rkt"
          "docs-bracket.rkt"
          "../config/doc/theme.rkt"
-         "../config/doc/help.rkt"
-         "../config/doc/text.rkt"
+         "../rebuild/messages/plugin.rkt"
+         "../rebuild/messages/core.rkt"
+         "../rebuild/messages/catalogs.rkt"
          (only-in "../api/lang/racket.rkt"
                   make-completion-context
                   completion-context-specs completion-context-base-dir
@@ -37,6 +38,9 @@
                   c-local-def c-identifier-at c-docs-lines
                   c-lib-entry-for c-lib-entry-header
                   c-lib-entry-signature c-lib-entry-summary))
+
+(define docs-buffer-name "*docs*")
+(define docs-empty-text (hash-ref (catalog-for-locale "en") 'docs.empty-text))
 
 (provide make-docs-plugin
          docs-service
@@ -80,13 +84,16 @@
      (or (and hit (cdr hit))
          (and text (local-def text name)))]))
 
-(define (local-preview-lines text name ws id mode)
+(define (local-preview-lines caps text name ws id mode)
   (define snippet (docs-local-snippet text name ws id mode))
   (cond
     [snippet
-     (append (list (format "~a" name) docs-local-def-header)
+     (append (list (format "~a" name)
+                   (tr caps 'docs.local-def-header))
              (snippet->lines snippet))]
-    [else (list (format "~a" name) docs-doc-header docs-loading-text)]))
+    [else (list (format "~a" name)
+                (tr caps 'docs.doc-header)
+                (tr caps 'docs.loading-text))]))
 
 ;;; ════════════════ docs service（在 shell worker 中执行） ════════════════
 
@@ -98,44 +105,51 @@
   (define p (getenv "PREFIX"))
   (and p (string-contains? p "com.termux")))
 
-(define (doc-env-diagnostic-lines)
+(define (doc-env-diagnostic-lines i18n)
+  (define (t key . args)
+    (apply tr-i18n i18n key args))
   (define dirs
     (with-handlers ([exn:fail? (lambda (_) '())])
       (get-doc-search-dirs)))
   (define (has-blueboxes? d)
     (with-handlers ([exn:fail? (lambda (_) #f)])
       (file-exists? (build-path d "blueboxes.rktd"))))
+  (define exists-text (t 'docs.env.exists))
+  (define missing-text (t 'docs.env.missing))
   (append
-   (list docs-env-header)
+   (list (t 'docs.env.header))
    (if (null? dirs)
-       (list docs-env-empty)
+       (list (t 'docs.env.empty))
        (for/list ([d (in-list dirs)])
-         (format "  ~a ~a" d (if (directory-exists? d) docs-env-exists docs-env-missing))))
-   (list (format docs-env-blueboxes
-                 (if (for/or ([d (in-list dirs)]) (has-blueboxes? d))
-                     docs-env-exists
-                     docs-env-missing)))
+         (t 'docs.env.dir-line d
+            (if (directory-exists? d) exists-text missing-text))))
+   (list (t 'docs.env.blueboxes
+            (if (for/or ([d (in-list dirs)]) (has-blueboxes? d))
+                exists-text
+                missing-text)))
    (if (termux?)
-       (list docs-env-termux)
+       (list (t 'docs.env.termux))
        '())
-   (list docs-env-index-hint)))
+   (list (t 'docs.env.index-hint))))
 
-(define (missing-docs-lines ctx binding mods)
+(define (missing-docs-lines i18n ctx binding mods)
+  (define (t key . args)
+    (apply tr-i18n i18n key args))
   (cond
     [(and binding (local-binding? binding))
-     (list docs-doc-header
-           docs-missing-local-line)]
+     (list (t 'docs.doc-header)
+           (t 'docs.missing.local))]
     [(not ctx)
-     (list docs-doc-header
-           docs-missing-context-line)]
+     (list (t 'docs.doc-header)
+           (t 'docs.missing.context))]
     [(null? mods)
-     (list docs-doc-header
-           docs-missing-modules-line)]
+     (list (t 'docs.doc-header)
+           (t 'docs.missing.modules))]
     [else
      (append
-      (list docs-doc-header
-            docs-missing-identifier-line)
-      (doc-env-diagnostic-lines))]))
+      (list (t 'docs.doc-header)
+            (t 'docs.missing.identifier))
+      (doc-env-diagnostic-lines i18n))]))
 
 (define (doc-modules ctx binding)
   (define base-dir (completion-context-base-dir ctx))
@@ -152,7 +166,10 @@
      (cons bm (remove bm mods))]))
 
 (define (docs-service snapshot payload [cache #f])
-  (define-values (name path did version mode) (apply values payload))
+  (define-values (name path did version mode)
+    (apply values (if (>= (length payload) 6) (take payload 5) payload)))
+  (define locale (and (>= (length payload) 6) (list-ref payload 5)))
+  (define i18n (make-i18n-for-locale (or locale "en")))
   (define doc (q-doc snapshot did))
   (define text (and doc (doc-text doc)))
   (define open (q-open-texts snapshot))
@@ -191,12 +208,14 @@
      (append
       (list (format "~a" name))
       (if local
-          (cons docs-local-def-header (snippet->lines local))
+          (cons (tr-i18n i18n 'docs.local-def-header)
+                (snippet->lines local))
           '())
       (if d
-          (cons docs-doc-header
-                (string-split (string-trim (doc->text d)) "\n"))
-          (missing-docs-lines ctx binding mods)))]))
+          (cons (tr-i18n i18n 'docs.doc-header)
+                (string-split (string-trim (doc->text d)) "
+"))
+          (missing-docs-lines i18n ctx binding mods)))]))
 
 (define docs-service-obj (service 'docs docs-service))
 
@@ -300,28 +319,37 @@
                   (let ([cur-name (docs-state-name st0)])
                     (and cur-name
                          (string=? (format "~a" cur-name) source-name-string)
-                         (not (equal? (docs-state-lines st0) (list docs-empty-text)))))))
+                         (not (equal? (docs-state-lines st0)
+                                      (list (tr caps 'docs.empty-text))))))))
            (define st1
              (cond
                [block-display? (docs-state-clear-pending st0)]
                [same-name-content? (docs-state-pending-silent st0)]
                [else
                 (docs-state-set-preview
-                 st0 (local-preview-lines text source-name ws did mode))]))
+                 st0 (local-preview-lines caps text source-name ws did mode))]))
            (define-values (w-cursor fx-cursor)
              (if (docs-state-pending-display? st1)
                  (reset-docs-cursor! caps world st1)
                  (values world '())))
            (cond
              [(not text)
-              (define st* (if block-display? st1 (docs-state-fail-query st1)))
+              (define st*
+                (if block-display?
+                    st1
+                    (docs-state-fail-query
+                     st1
+                     (list source-name
+                           (tr caps 'docs.doc-header)
+                           (tr caps 'docs.query.failed-text)))))
               (values w-cursor (encode-ps st*) fx-cursor)]
              [else
               ;; 结果到达时再按当时的锁定状态决定是否显示；这里只记录本次查询
               ;; 是否属于“自动联动”，避免查询期间解锁/加锁后仍按旧状态处理。
               (define payload (list source-name path did
                                     (q-doc-content-version world did)
-                                    mode))
+                                    mode
+                                    (caps-locale caps)))
               (define-values (w1 fx1 job)
                 (submit-job! caps w-cursor 'docs payload (list 'docs source-name)))
               (values w1
@@ -349,7 +377,7 @@
                     (identifier-at-mode focus-text line col mode)))
   (if name
       (show-name caps world ps name #:force? #t)
-      (values (flash world docs-flash-no-identifier) ps '())))
+      (values (flash world (tr caps 'docs.flash.no-identifier)) ps '())))
 
 (define (bracket-word-command caps world ps)
   (define st (decode-ps ps))
@@ -364,9 +392,9 @@
                       (bracket-word-at focus-text mode line col)))
      (cond
        [(not hit)
-        (values (flash world docs-flash-no-bracket-word) ps '())]
+        (values (flash world (tr caps 'docs.flash.no-bracket-word)) ps '())]
        [(not (world-pane-visible? world (docs-state-pane-id st)))
-        (values (flash world docs-flash-hidden) ps '())]
+        (values (flash world (tr caps 'docs.flash.hidden)) ps '())]
        [else
         (define word (bracket-word-word hit))
         (define-values (w1 ps1 fx1)
@@ -383,7 +411,7 @@
   (cond
     [(not st) (values world ps '())]
     [(not (docs-current-entry st))
-     (values (flash world docs-flash-no-history) ps '())]
+     (values (flash world (tr caps 'docs.flash.no-history)) ps '())]
     [else
      (define-values (st* changed?) (docs-history-step st step))
      (cond
@@ -391,7 +419,10 @@
         (define-values (w1 fx1) (reset-docs-cursor! caps world st*))
         (values w1 (encode-ps st*) fx1)]
        [else
-        (values (flash world (if (negative? step) docs-flash-first docs-flash-last))
+        (values (flash world
+                       (if (negative? step)
+                           (tr caps 'docs.flash.first)
+                           (tr caps 'docs.flash.last)))
                 ps '())])]))
 
 (define (lock-docs-command caps world ps)
@@ -402,9 +433,12 @@
      (define-values (st* ok? locked?) (docs-history-toggle-lock st))
      (cond
        [(not ok?)
-        (values (flash world docs-flash-no-lock) ps '())]
+        (values (flash world (tr caps 'docs.flash.no-lock)) ps '())]
        [else
-        (values (flash world (if locked? docs-flash-locked docs-flash-unlocked))
+        (values (flash world
+                       (if locked?
+                           (tr caps 'docs.flash.locked)
+                           (tr caps 'docs.flash.unlocked)))
                 (encode-ps st*)
                 '())])]))
 
@@ -447,9 +481,11 @@
                           (docs-state-name st) ""))
      (define msg
        (if (job-error? result)
-           (format (string-append docs-job-fail-prefix "~a") (job-error-message result))
-           docs-job-fail-invalid))
-     (define failure-lines (list err-name docs-doc-header msg))
+           (string-append (tr caps 'docs.job.fail-prefix)
+                          (format "~a" (job-error-message result)))
+           (tr caps 'docs.job.invalid)))
+     (define failure-lines
+       (list err-name (tr caps 'docs.doc-header) msg))
      (handle-query-failure caps world st failure-lines)]
     [(docs-result-missing? result)
      (handle-query-failure caps world st result)]
@@ -531,7 +567,8 @@
     [else
      (show-name caps world ps payload)]))
 
-(define (make-docs-plugin #:pane-id [pane-id 'docs])
+(define (make-docs-plugin #:pane-id [pane-id 'docs]
+                           #:empty-text [empty-text docs-empty-text])
   ;; worker / shell 显式持有的文档缓存（xref / bluebox / HTML / man）；
   ;; 冻结在插件 service 闭包里，不进入 world 状态。
   (define service-cache (make-hash))
@@ -542,24 +579,21 @@
                (call-with-semaphore
                 service-lock
                 (lambda () (docs-service snapshot payload service-cache))))))
+  (define named-commands
+    (list
+     (cons 'docs/toggle-pane toggle-pane-command)
+     (cons 'docs/lookup lookup-current-command)
+     (cons 'docs/prev-entry (lambda (caps world ps) (step-docs-command caps world ps -1)))
+     (cons 'docs/next-entry (lambda (caps world ps) (step-docs-command caps world ps 1)))
+     (cons 'docs/toggle-lock lock-docs-command)
+     (cons 'docs/query-word lookup-current-command)
+     (cons 'docs/bracket-word bracket-word-command)))
   (make-plugin
    #:id 'docs
-   #:state (docs-state->sexpr (empty-docs-state pane-id))
+   #:state (docs-state->sexpr (empty-docs-state pane-id empty-text))
    #:theme docs-theme
-   #:help-lines docs-help-lines
-   #:command-scope 'global
+   #:named-commands named-commands
    #:display-scopes (list (list 'main 'docs))
-   #:commands
-   (keys
-    [(key 'x 'ctrl) (key 'd) toggle-pane-command]
-    [(key 'd 'alt) lookup-current-command]
-    [(key 'd 'ctrl) (key 'left) (lambda (caps world ps)
-                                 (step-docs-command caps world ps -1))]
-    [(key 'd 'ctrl) (key 'right) (lambda (caps world ps)
-                                  (step-docs-command caps world ps 1))]
-    [(key 'd 'ctrl) (key 'l) lock-docs-command]
-    [(key 'd 'ctrl) (key 'w) lookup-current-command]
-    [(key 'd 'ctrl) (key 'f) bracket-word-command])
    #:actions (list (cons 'docs/show docs-owner-action))
    #:sync sync-docs
    #:services (list cached-service)

@@ -18,7 +18,7 @@
          "../model/resource.rkt"
          "../model/frame.rkt"
          "../model/store.rkt"
-         "../../config/keymap.rkt"
+         "../../rebuild/messages/plugin.rkt"
          "./surface.rkt"
          "./layout.rkt"
          "./session.rkt"
@@ -48,15 +48,21 @@
        (let ([r (q-resource-for-view w (q-focus-view-id w))])
          (and r (resource-id r)))))
 
+(define (host-table-for-scope caps scope)
+  (define h (program-host-command-tables (caps-program caps)))
+  (if h
+      (hash-ref h scope (hash-ref h 'navigation command-table-empty))
+      command-table-empty))
+
 (define (pane-tables caps w scope)
   (define p (caps-program caps))
   (list (program-command-table p scope)
-        (host-command-table-for-scope scope)))
+        (host-table-for-scope caps scope)))
 
 (define (scope-tables caps scope)
   (define p (caps-program caps))
   (list (program-command-table p scope)
-        (host-command-table-for-scope scope)))
+        (host-table-for-scope caps scope)))
 
 (define (focus-resource w)
   (and (eq? (q-focus-pane-kind w) 'editor)
@@ -94,17 +100,25 @@
 (define (modal-tables caps w)
   (define m (q-modal w))
   (cond
-    [(eq? m 'input) (list input-command-table)]
-    [(and (pair? m) (eq? (car m) 'placement)) (list placement-command-table)]
+    [(eq? m 'input) (list (host-table-for-scope caps 'input))]
+    [(and (pair? m) (eq? (car m) 'placement)) (list (host-table-for-scope caps 'placement))]
     [(and (pair? m) (eq? (car m) 'command-mode))
      (define owner (cadr m)) (define mid (caddr m))
      (define t (program-mode-table (caps-program caps) owner mid))
      (if t (list t) '())]
     [else '()]))
 
+(define (resolve-command-desc caps owner desc)
+  (if (and (pair? desc) (eq? (car desc) 'named-command))
+      (or (program-named-descriptor (caps-program caps) owner (caddr desc))
+          desc)
+      desc))
+
 (define (entry-allowed? caps w entry)
-  (match-define (cons owner desc) entry)
+  (match-define (cons owner desc0) entry)
+  (define desc (resolve-command-desc caps owner desc0))
   (cond
+    [(and (pair? desc) (eq? (car desc) 'named-command)) #f]
     [(and (pair? desc) (eq? (car desc) 'guarded))
      (define idx (caddr desc))
      (define impl (program-command-impl (caps-program caps) owner idx))
@@ -150,8 +164,9 @@
               (loop (cdr ts)))]
          [else (loop (cdr ts))])])))
 
-(define (execute-plugin-command caps w owner desc)
+(define (execute-plugin-command caps w owner desc0)
   (define program (caps-program caps))
+  (define desc (resolve-command-desc caps owner desc0))
   (cond
     [(and (pair? desc) (eq? (car desc) 'mode-exit))
      (define sess (world-session w))
@@ -160,7 +175,7 @@
                        (session-with-flash
                         (session-clear-pending
                          (session-with-modal sess #f))
-                        "mode exited")
+                        (tr caps 'core.flash.mode-exited))
                        (session-clear-pending sess)))
      (values (world-with-session w sess*) '())]
     [(and (pair? desc) (eq? (car desc) 'mode-command))
@@ -169,7 +184,7 @@
                    (session-with-modal (world-session w)
                                        (list 'command-mode owner mid))))
      (values (world-with-session w (session-with-flash sess
-                                                       (format "~a mode: C-b exits" mid)))
+                                                       (tr caps 'core.flash.mode-c-b-exits mid)))
              '())]
     [else
      (define id
@@ -181,7 +196,7 @@
      (cond
        [(not impl)
         (values (record-error/flash w 'command owner desc
-                                    (format "command not found: ~a" desc))
+                                    (tr caps 'core.flash.command-not-found desc))
                 '())]
        [else
         (define ps (world-plugin-state w owner))
@@ -191,7 +206,7 @@
             (values w* ps* fx* #f)))
         (if failed?
             (values (record-error/flash w2 'command owner desc
-                                        (format "plugin ~a command failed: ~a"
+                                        (tr caps 'core.flash.plugin-command-failed
                                                 owner (exn-message failed?)))
                     '())
             (values (world-set-plugin-state w2 owner ps2) fx))])]))
@@ -205,39 +220,39 @@
     [(insert)
      (define vid (focus-view-id w))
      (cond
-       [(or (not vid) (not (editor-focused? w))) (flash w "insert: focus is not editor")]
+       [(or (not vid) (not (editor-focused? w))) (flash w (tr caps 'core.flash.insert-not-editor))]
        [else (surface-insert! caps w vid (car args))])]
     [(delete)
      (define vid (focus-view-id w))
      (cond
-       [(or (not vid) (not (editor-focused? w))) (flash w "delete: focus is not editor")]
+       [(or (not vid) (not (editor-focused? w))) (flash w (tr caps 'core.flash.delete-not-editor))]
        [else (surface-delete! caps w vid (car args))])]
     [(move)
      (define vid (focus-view-id w))
      (if vid
          (surface-move! caps w vid (car args) (cadr args))
-         (flash w "move: no focused editor view"))]
+         (flash w (tr caps 'core.flash.move-no-focused-view)))]
     [(scroll)
      (define vid (focus-view-id w))
      (if vid
          (surface-scroll! caps w vid (car args))
-         (flash w "scroll: no focused editor view"))]
+         (flash w (tr caps 'core.flash.scroll-no-focused-view)))]
     [(undo)
      (define vid (focus-view-id w))
      (if (and vid (editor-focused? w))
          (surface-undo! caps w vid)
-         (flash w "undo: focus is not editor"))]
+         (flash w (tr caps 'core.flash.undo-not-editor)))]
     [(redo)
      (define vid (focus-view-id w))
      (if (and vid (editor-focused? w))
          (surface-redo! caps w vid)
-         (flash w "redo: focus is not editor"))]
+         (flash w (tr caps 'core.flash.redo-not-editor)))]
     [(kill-line)
      (define vid (focus-view-id w))
      (if (and vid (editor-focused? w))
          (surface-kill-line! caps w vid)
-         (flash w "kill-line: focus is not editor"))]
-    [(find-open) (find-open-prompt w)]
+         (flash w (tr caps 'core.flash.kill-line-not-editor)))]
+    [(find-open) (find-open-prompt w caps)]
     [(find-next) (find-next! caps w)]
     [(find-prev) (find-prev! caps w)]
     [(replace-open)
@@ -257,13 +272,13 @@
        (or (and help-doc (for/first ([vid (in-list (q-view-ids-for-doc w help-doc))]) vid))
            (and help-doc (car (q-view-ids-for-doc w help-doc)))))
      (cond
-       [(not help-view) (flash w "help: no help document")]
+       [(not help-view) (flash w (tr caps 'core.flash.help-no-doc))]
        [else
         ;; help view 可能挂在别的 area；先按跨 area location 尝试聚焦。
         (define-values (w1 fx ok?) (world-focus-view-if-attached! w help-view))
         (cond
           [ok?
-           (define-values (wf fxf) (flash w1 "help"))
+           (define-values (wf fxf) (flash w1 (tr caps 'core.flash.help)))
            (values wf (append fx fxf))]
           [else
            (define l0 (q-layout w1))
@@ -271,20 +286,20 @@
              (or (and (eq? (q-focus-pane-kind w1) 'editor) (q-focus-pane-id w1))
                  (for/first ([x (in-list (or (q-visible-editor-panes w1) '()))]) x)))
            (cond
-             [(or (not pid) (not l0)) (values (flash w1 "help: no editor pane") '())]
+             [(or (not pid) (not l0)) (values (flash w1 (tr caps 'core.flash.help-no-editor-pane)) '())]
              [else
               (define-values (l* ok2?) (layout-pane-add-view l0 pid help-view))
               (cond
-                [(not ok2?) (values (flash w1 "help: attach failed") '())]
+                [(not ok2?) (values (flash w1 (tr caps 'core.flash.help-attach-failed)) '())]
                 [else
                  (define-values (l** _active?) (layout-pane-set-active-view l* pid help-view))
                  (define l*** (layout-set-focus l** pid))
                  (define w2 (world-with-frame w1 (frame-set-layout (world-frame w1) l***)))
-                 (flash w2 "help opened")])])])])]
+                 (flash w2 (tr caps 'core.flash.help-opened))])])])])]
     [(toggle-line-numbers)
      (define vid (focus-view-id w))
      (cond
-       [(or (not vid) (not (editor-focused? w))) (flash w "line numbers: focus is not editor")]
+       [(or (not vid) (not (editor-focused? w))) (flash w (tr caps 'core.flash.line-numbers-not-editor))]
        [else
         (define did (q-view-doc-id w vid))
         (define on? (not (q-view-line-numbers? w vid)))
@@ -299,13 +314,16 @@
               s*)))
         (define-values (wf fxf)
           (flash (world-with-store w st*)
-                 (if on? "line numbers: on" "line numbers: off")))
+                 (if on?
+                   (tr caps 'core.flash.line-numbers-on)
+                   (tr caps 'core.flash.line-numbers-off))))
         (values wf fxf)])]
     [(switch-area) (world-switch-area w (car args))]
     [(input-enter) (handle-input-submit! caps w)]
     [(input-cancel)
      (values (world-with-session (input-close w)
-                                 (session-with-flash (world-session (input-close w)) "input cancelled"))
+                                 (session-with-flash (world-session (input-close w))
+                                                            (tr caps 'core.flash.input-cancelled)))
              '())]
     [(input-backspace) (input-backspace w)]
     [(input-delete) (input-delete w)]
@@ -313,17 +331,17 @@
     [(input-right) (input-right w)]
     [(input-home) (input-home w)]
     [(input-end) (input-end w)]
-    [(placement-enter) (placement-commit w)]
-    [(placement-cancel) (placement-cancel w)]
-    [(placement-focus) (placement-focus w (car args))]
+    [(placement-enter) (placement-commit w caps)]
+    [(placement-cancel) (placement-cancel w caps)]
+    [(placement-focus) (placement-focus w (car args) caps)]
     [(mode-exit)
      (values (world-with-session
               w
               (session-with-flash
                (session-clear-pending (session-with-modal (world-session w) #f))
-               "mode exited"))
+               (tr caps 'core.flash.mode-exited)))
              '())]
-    [else (flash w (format "not a command: ~a" desc))]))
+    [else (flash w (tr caps 'core.flash.not-a-command desc))]))
 
 (define (execute-command caps w owner desc)
   (if owner
@@ -371,14 +389,14 @@
      (define modal (q-modal w2))
      (cond
        [(and (pair? modal) (eq? (car modal) 'command-mode))
-        (flash w2 (format "~a mode: C-b exits" (caddr modal)))]
+        (flash w2 (tr caps 'core.flash.mode-c-b-exits (caddr modal)))]
        [(and text (null? pending) (input-active? w2))
         (input-insert w2 text)]
        [(and text (null? pending) (editor-focused? w2) (focus-view-id w2))
         (surface-insert! caps w2 (focus-view-id w2) text)]
        [(and text (null? pending) (not (focus-view-id w2)))
-        (flash w2 "insert: no focused editor view")]
+        (flash w2 (tr caps 'core.flash.insert-no-focused-view))]
        [(and text (null? pending) (not (editor-focused? w2)))
-        (flash w2 "insert: focus is not editor")]
+        (flash w2 (tr caps 'core.flash.insert-not-editor))]
        [else
-        (flash w2 (format "unbound: ~a" (string-join (map key->string seq) " ")))])]))
+        (flash w2 (tr caps 'core.flash.unbound (string-join (map key->string seq) " ")))])]))

@@ -34,7 +34,7 @@
 (define-values (w2 _u2) (step caps w1 (list 'resize 60 20)))
 (define-values (w3 _u3) (surface-set-point! caps w2 editor-vid 0 2))
 ;; 打开输入栏 / 半截键序列：这些瞬时状态不应被恢复。
-(define-values (w4 _u4) (find-open-prompt w3))
+(define-values (w4 _u4) (find-open-prompt w3 caps))
 (check-equal? (q-modal w4) 'input)
 (check-true (doc-can-undo? (q-doc w4 editor-doc-id)))
 

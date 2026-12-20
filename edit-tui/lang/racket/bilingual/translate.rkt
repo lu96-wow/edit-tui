@@ -1,6 +1,6 @@
 #lang racket
 
-;;; edit-tui/plugins/bilingual/translate.rkt —— 默认双语翻译器
+;;; edit-tui/lang/racket/bilingual/translate.rkt —— 双语翻译器 + 语言包加载
 ;;;
 ;;; token 级 1:1 行映射：
 ;;;   · 只替换 symbol / keyword token，不碰字符串 / 注释 / 空白；
@@ -8,10 +8,10 @@
 ;;;   · 未知 token 原样保留，双向都成立。
 ;;;
 ;;; 数据来源：
-;;;   data/racket-zh.rktd
-;;;     第一行：CN symbol -> EN symbol
-;;;     第二行：CN keyword -> EN keyword
-;;;   由 scripts/import-tables.rkt 从 racket-translate-lang-build 生成。
+;;;   data/<target-language>.rktd（如 data/zh-CN.rktd）
+;;;     第一行：目标语言 symbol -> EN symbol
+;;;     第二行：目标语言 keyword -> EN keyword
+;;;   每个 language-pack 声明 id / target-language / version / 数据文件 / 兜底规则。
 ;;;
 ;;; 运行时反转成 EN -> CN 做正向翻译；CN -> EN 直接用于反译。
 
@@ -28,6 +28,8 @@
 
 (provide default-translator
          default-translator-id
+         translator-for-id
+         translator-for-target-language
          make-translator
          translator-rules->translator
          translator-with-overrides)
@@ -36,8 +38,8 @@
 
 (define default-translator-id 'zh-racket)
 
-;; 兜底用：数据文件缺失 / 损坏时仍然有基本翻译。
-(define default-rules
+;; 兜底用：语言包数据文件缺失 / 损坏时仍然有基本翻译。
+(define zh-CN-fallback-rules
   (list
    (rule 'define "define" "定义")
    (rule 'define-values "define-values" "定义值")
@@ -234,7 +236,13 @@
 
 ;;; ════════════════ 数据表 ════════════════
 
-(define-runtime-path translation-data "data/racket-zh.rktd")
+(struct language-pack (id target-language version data-file fallback-rules) #:transparent)
+
+(define-runtime-path zh-CN-data "data/zh-CN.rktd")
+
+(define language-packs
+  (list (language-pack default-translator-id "zh-CN" 'v2
+                       zh-CN-data zh-CN-fallback-rules)))
 
 (define (read-translation-data path)
   (call-with-input-file path
@@ -266,20 +274,38 @@
 
   (values forward inverse))
 
-(define (load-default-translator)
+(define (load-translator-for-pack pack)
+  (define id (language-pack-id pack))
+  (define data-file (language-pack-data-file pack))
+  (define fallback-rules (language-pack-fallback-rules pack))
   (cond
-    [(file-exists? translation-data)
+    [(file-exists? data-file)
      (with-handlers ([exn:fail?
                       (lambda (_)
-                        (translator-rules->translator
-                         default-translator-id 'v1 default-rules))])
+                        (translator-rules->translator id 'v1 fallback-rules))])
        (define-values (id-table kw-table)
-         (read-translation-data translation-data))
+         (read-translation-data data-file))
        (define-values (forward inverse)
          (tables->maps id-table kw-table))
        (translator-maps->translator
-        default-translator-id 'v2 forward inverse))]
+        id (language-pack-version pack) forward inverse))]
     [else
-     (translator-rules->translator default-translator-id 'v1 default-rules)]))
+     (translator-rules->translator id 'v1 fallback-rules)]))
 
-(define default-translator (load-default-translator))
+;; 语言包在模块加载时解析为不可变 registry；不持有可变 cache。
+(define translators-by-id
+  (for/hash ([pack (in-list language-packs)])
+    (values (language-pack-id pack) (load-translator-for-pack pack))))
+
+(define (translator-for-id id)
+  (hash-ref translators-by-id id #f))
+
+(define (translator-for-target-language target-language)
+  (define pack
+    (for/first ([p (in-list language-packs)]
+                #:when (equal? (language-pack-target-language p) target-language))
+      p))
+  (and pack (hash-ref translators-by-id (language-pack-id pack) #f)))
+
+(define default-translator
+  (translator-for-id default-translator-id))

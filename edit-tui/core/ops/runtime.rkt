@@ -15,7 +15,8 @@
          "../model/overlay.rkt"
          "../event.rkt"
          "./hook.rkt"
-         "./workflow.rkt")
+         "./workflow.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide run-plugin-syncs
          run-plugin-overlays
@@ -32,9 +33,9 @@
 (define (job-result-event id kind result tag)
   (list 'job-result id kind result tag))
 
-(define (record-failure w owner callback e)
+(define (record-failure caps w owner callback e)
   (record-error/flash w 'plugin owner callback
-                      (format "plugin ~a ~a failed: ~a" owner callback (exn-message e))))
+                      (tr caps 'core.flash.plugin-callback-failed owner callback (exn-message e))))
 
 (define (plugin-has-service? p kind)
   (for/or ([svc (in-list (plugin-spec-services p))])
@@ -54,7 +55,7 @@
            (values w* ps* fx* #f)))
        (cond
          [failed?
-          (values (record-failure w2 owner 'sync failed?) fx)]
+          (values (record-failure caps w2 owner 'sync failed?) fx)]
          [else
           (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
 
@@ -76,7 +77,7 @@
          (with-handlers ([exn:fail? (lambda (e) (values w '() e))])
            (values w (fn w ps) #f)))
        (if failed?
-           (values (record-failure w2 owner 'overlay failed?) ovs)
+           (values (record-failure caps w2 owner 'overlay failed?) ovs)
            (values w2
                    (append ovs
                            (filter (lambda (ov) (overlay-visible? w2 ov)) ovs2))))])))
@@ -95,7 +96,7 @@
            (values w* ps* fx* #f)))
        (cond
          [failed?
-          (values (record-failure w2 owner 'timer failed?) fx)]
+          (values (record-failure caps w2 owner 'timer failed?) fx)]
          [else
           (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
 
@@ -118,7 +119,7 @@
            (values w* ps* fx* #f)))
        (cond
          [failed?
-          (values (record-failure w2 owner 'job-result failed?) fx)]
+          (values (record-failure caps w2 owner 'job-result failed?) fx)]
          [else
           (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
 
@@ -137,7 +138,7 @@
            (values w* ps* fx* #f)))
        (cond
          [failed?
-          (values (record-failure w2 owner 'face-result failed?) fx)]
+          (values (record-failure caps w2 owner 'face-result failed?) fx)]
          [else
           (values (world-set-plugin-state w2 owner ps2) (append fx fx2))])])))
 

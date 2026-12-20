@@ -62,7 +62,7 @@
   (define ireq (caddr (find-effect fx-open 'fs/read)))
   (define-values (w1 _unused11) (step caps wo (list 'io-result ireq #t "bbb")))
   ;; 取消 placement，直接编辑第二个 doc
-  (define-values (w1a _unused12) (placement-cancel w1))
+  (define-values (w1a _unused12) (placement-cancel w1 caps))
   (define r2 (for/first ([r (in-list (resources-list (q-resources w1a)))]
                           #:when (equal? (resource-path r) "/tmp/edit-test-b.txt"))
                r))

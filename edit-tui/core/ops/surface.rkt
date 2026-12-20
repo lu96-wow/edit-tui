@@ -18,7 +18,8 @@
          "../model/world.rkt"
          "../model/program.rkt"
          "./hook.rkt"
-         "./edit.rkt")
+         "./edit.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide surface-insert!
          surface-delete!
@@ -181,7 +182,7 @@
 (define (surface-replace-range! caps w vid r text)
   (cond
     [(not (user-view? w vid))
-     (flash-msg w "replace-range: view is not a user document")]
+     (flash-msg w (tr caps 'core.flash.replace-range-not-user-doc))]
     [else
      (run-raw-change! caps w vid
                       (lambda (w*) (world-raw-replace-range! w* vid r text)))]))
@@ -190,9 +191,9 @@
   (define old-text (q-view-text w vid))
   (cond
     [(not old-text)
-     (flash-msg w "replace-text: no view text")]
+     (flash-msg w (tr caps 'core.flash.replace-text-no-view))]
     [(not (user-view? w vid))
-     (flash-msg w "replace-range: view is not a user document")]
+     (flash-msg w (tr caps 'core.flash.replace-range-not-user-doc))]
     [else
      (run-raw-change! caps w vid
                       (lambda (w*) (world-raw-replace-text! w* vid text)))]))
@@ -200,7 +201,7 @@
 (define (surface-replace-lines! caps w vid start-line end-line lines)
   (cond
     [(not (user-view? w vid))
-     (flash-msg w "replace-lines: view is not a user document")]
+     (flash-msg w (tr caps 'core.flash.replace-lines-not-user-doc))]
     [else
      (define old-text (q-view-text w vid))
      (define old-lines (and old-text (string-split old-text "\n" #:trim? #f)))
@@ -211,7 +212,7 @@
             (not (exact-nonnegative-integer? end-line))
             (> start-line end-line)
             (> end-line n))
-        (flash-msg w "replace-lines: bad line range")]
+        (flash-msg w (tr caps 'core.flash.replace-lines-bad-range))]
        [else
         (run-raw-change!
          caps w vid

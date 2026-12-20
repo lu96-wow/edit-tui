@@ -17,7 +17,8 @@
          "./layout.rkt"
          "./session.rkt"
          "./workflow.rkt"
-         "./hook.rkt")
+         "./hook.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide action
          run-actions
@@ -32,7 +33,7 @@
   (define entry (program-action-handler (caps-program caps) kind))
   (cond
     [(not entry) (values (record-error/flash w 'action #f kind
-                                             (format "unbound action: ~a" kind))
+                                             (tr caps 'core.flash.unbound-action kind))
                          '())]
     [else
      (define owner (car entry))
@@ -46,7 +47,7 @@
      (cond
        [failed?
         (values (record-error/flash w2 'action owner kind
-                                    (format "plugin ~a action ~a failed: ~a"
+                                    (tr caps 'core.flash.plugin-action-failed
                                             owner kind failed?))
                 '())]
        [else
@@ -63,8 +64,8 @@
     [(quit) (request-quit! caps w (q-save-session? w))]
     [(open-file) (open-file! caps w payload)]
     [(close-buffer) (request-close-resource! caps w payload)]
-    [(create-view) (world-create-view-for-resource! w payload)]
-    [(delete-view) (world-delete-view! w payload)]
+    [(create-view) (world-create-view-for-resource! w payload caps)]
+    [(delete-view) (world-delete-view! w payload caps)]
     [else (run-plugin-action caps w kind payload)]))
 
 (define (run-actions caps w actions)

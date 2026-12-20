@@ -14,7 +14,8 @@
          "../model/error.rkt"
          "../model/world.rkt"
          "../model/program.rkt"
-         "../model/plugin.rkt")
+         "../model/plugin.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide (struct-out edit-plan)
          (struct-out change-context)
@@ -70,7 +71,7 @@
            (define w2
              (if failed?
                  (record-error/flash w 'hook owner (hook-id h)
-                                     (format "plugin ~a hook ~a failed: ~a"
+                                     (tr caps 'core.flash.plugin-hook-failed
                                              owner (hook-id h) failed?))
                  w))
            (define w3 (world-set-plugin-state w2 owner ps2))
@@ -99,7 +100,7 @@
            (define w3
              (if failed?
                  (record-error/flash w2 'hook owner (hook-id h)
-                                     (format "plugin ~a hook ~a failed: ~a"
+                                     (tr caps 'core.flash.plugin-hook-failed
                                              owner (hook-id h) failed?))
                  w2))
            (define w4 (world-set-plugin-state w3 owner ps2))

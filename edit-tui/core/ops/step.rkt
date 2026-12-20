@@ -34,7 +34,8 @@
          "./runtime.rkt"
          (only-in "./action.rkt" resolve-action-effects)
          "./projection.rkt"
-         "./hook.rkt")
+         "./hook.rkt"
+         "../../rebuild/messages/plugin.rkt")
 
 (provide step
          step-event
@@ -91,9 +92,9 @@
         (define vid (q-focus-view-id w0))
         (cond
           [(not vid)
-           (values (flash-world w0 "paste: no focused editor view") '())]
+           (values (flash-world w0 (tr caps 'core.flash.paste-no-focused-view)) '())]
           [(not (eq? (q-focus-pane-kind w0) 'editor))
-           (values (flash-world w0 "paste: focus is not editor") '())]
+           (values (flash-world w0 (tr caps 'core.flash.paste-not-editor)) '())]
           [else (surface-paste! caps w0 vid bytes)])])]
     [(list 'resize cols rows)
      (define fr (world-frame w0))
@@ -196,7 +197,7 @@
               (cond
                 [(and p (eq? (pane-kind p) 'editor))
                  (define-values (w* handled?)
-                   (placement-commit-to-pane w0 pid))
+                   (placement-commit-to-pane w0 pid caps))
                  (if handled? (values w* '()) (normal-press))]
                 [else (normal-press)])]
              [else (normal-press)])]

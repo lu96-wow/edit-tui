@@ -3,7 +3,7 @@
 ;;; edit-tui/model/plugin.rkt —— 插件 / hook 纯描述
 ;;;
 ;;; 插件不在注册表里“发现”，只是一个纯 spec 值：
-;;;   id / initial state / hooks / commands / sync / overlay / key-owner /
+;;;   id / initial state / hooks / named-commands / sync / overlay / key-owner /
 ;;;   job service / job-result / timer / action handlers。
 ;;;
 ;;; 回调统一是纯函数：
@@ -22,12 +22,10 @@
 (provide (struct-out hook)
          (struct-out doc-binding)
          (struct-out guarded-command)
-         (struct-out command-group)
          (struct-out plugin-spec)
          make-hook
          make-guarded-command
          make-plugin
-         plugin-command-groups
          plugins->hooks
          plugins->states
          plugins->view-scopes
@@ -35,8 +33,7 @@
          plugins->action-handlers
          plugins->services
          plugins->input-handlers
-         plugins->theme
-         plugins->help-lines)
+         plugins->theme)
 
 (struct hook
   (owner id operation phase priority fn)
@@ -64,24 +61,17 @@
 (define (make-guarded-command #:when when-fn #:run run)
   (guarded-command when-fn run))
 
-(struct command-group (scope table) #:transparent)
-
 (struct plugin-spec
-  (id state hooks commands command-scope view-scopes display-scopes
+  (id state hooks named-commands view-scopes display-scopes
       sync overlays key-owner doc-binding action-handlers services
       handle-job handle-timer handle-face
-      input-handlers theme help-lines)
+      input-handlers theme)
   #:transparent)
-
-(define (command-table-or-groups? x)
-  (or (command-table? x)
-      (and (list? x) (andmap command-group? x))))
 
 (define (make-plugin #:id id
                      #:state [state #f]
                      #:hooks [hooks '()]
-                     #:commands [commands #f]
-                     #:command-scope [command-scope 'global]
+                     #:named-commands [named-commands '()]
                      #:view-scopes [view-scopes (hash)]
                      #:display-scopes [display-scopes '()]
                      #:sync [sync #f]
@@ -94,31 +84,25 @@
                      #:handle-timer [handle-timer #f]
                      #:handle-face [handle-face #f]
                      #:input-handlers [input-handlers '()]
-                     #:theme [theme '()]
-                     #:help-lines [help-lines '()])
+                     #:theme [theme '()])
   (unless (symbol? id) (raise-argument-error 'make-plugin "symbol?" id))
-  (unless (symbol? command-scope) (raise-argument-error 'make-plugin "symbol?" command-scope))
-  (when (and commands (not (command-table-or-groups? commands)))
-    (raise-argument-error 'make-plugin "commands 要是 #f / command-table / command-group 列表" commands))
   (unless (hash? view-scopes) (raise-argument-error 'make-plugin "hash?" view-scopes))
   (unless (and (list? display-scopes)
                (andmap (lambda (x) (and (list? x) (= (length x) 2))) display-scopes))
     (raise-argument-error 'make-plugin
                           "(listof (list key scope))"
                           display-scopes))
+  (unless (and (list? named-commands)
+               (andmap (lambda (x) (and (pair? x) (symbol? (car x)))) named-commands))
+    (raise-argument-error 'make-plugin
+                          "(listof (cons symbol command))"
+                          named-commands))
   (for ([h (in-list hooks)])
     (unless (eq? (hook-owner h) id)
       (error 'make-plugin "hook owner ~a 必须等于 plugin id ~a" (hook-owner h) id)))
-  (plugin-spec id state hooks commands command-scope view-scopes display-scopes
+  (plugin-spec id state hooks named-commands view-scopes display-scopes
                sync overlays key-owner doc-binding actions services
-               handle-job handle-timer handle-face input-handlers theme help-lines))
-
-(define (plugin-command-groups p)
-  (define c (plugin-spec-commands p))
-  (cond
-    [(command-table? c) (list (command-group (plugin-spec-command-scope p) c))]
-    [(list? c) c]
-    [else '()]))
+               handle-job handle-timer handle-face input-handlers theme))
 
 (define (plugins->hooks plugins)
   (append* (for/list ([p (in-list plugins)]) (plugin-spec-hooks p))))
@@ -159,7 +143,3 @@
 (define (plugins->theme plugins)
   (append* (for/list ([p (in-list plugins)])
              (plugin-spec-theme p))))
-
-(define (plugins->help-lines plugins)
-  (append* (for/list ([p (in-list plugins)])
-             (plugin-spec-help-lines p))))

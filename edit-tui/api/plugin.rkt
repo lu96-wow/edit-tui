@@ -10,7 +10,6 @@
 
 (provide plugin-spec? make-plugin
          (struct-out doc-binding)
-         (struct-out command-group)
          guarded-command? make-guarded-command
          make-hook
          (struct-out edit-plan)

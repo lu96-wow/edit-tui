@@ -28,6 +28,14 @@
          (prefix-in bl: "../edit-tui/lang/racket/bilingual/lexicon.rkt")
          (prefix-in bt: "../edit-tui/lang/racket/bilingual/translate.rkt"))
 
+;;; ════════════════ 0. 语言包 registry ════════════════
+(check-equal? (bm:translator-id (bt:translator-for-target-language "zh-CN"))
+              'zh-racket)
+(check-equal? (bm:translator-id (bt:translator-for-id 'zh-racket))
+              'zh-racket)
+(check-false (bt:translator-for-target-language "no-such-language"))
+(check-false (bt:translator-for-id 'no-such-translator))
+
 (define (resize-step caps w)
   (define-values (w* _fx*) (step caps w (list 'resize 80 24)))
   w*)
@@ -557,7 +565,7 @@
   (define ps (docs-sexpr->state (world-plugin-state w3 'docs)))
   (check-equal? (docs-state-name ps) "open-output-file")
   (define lines (docs-state-lines ps))
-  (check-true (and (member "── 本地定义 ──" lines) #t))
+  (check-true (and (member "── Local definition ──" lines) #t))
   (check-true (and (member "(define (open-output-file p)" lines) #t)))
 
 (displayln "edit-tui-test/bilingual-parity.rkt: ok")

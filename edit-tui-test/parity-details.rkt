@@ -24,7 +24,7 @@
     (bootstrap #:initial-text "abc" #:initial-name "a.txt"
                #:screen (rect 0 0 60 20)))
   (define caps (make-caps program))
-  (define-values (w1 _fx1) (find-open-prompt w0))
+  (define-values (w1 _fx1) (find-open-prompt w0 caps))
   (check-equal? (q-modal w1) 'input)
   ;; 输入 abc
   (define-values (w2 _u1) (step caps w1 (list 'key (key 'a))))
@@ -86,7 +86,7 @@
   (define lines (string-split text "\n" #:trim? #f))
   (define sep-line
     (for/first ([l (in-list lines)] [i (in-naturals)]
-                #:when (string-prefix? l "── 本地定义 ──"))
+                #:when (string-prefix? l "── Local definition ──"))
       i))
   (check-true (and sep-line #t))
   (check-equal? (q-view-face-at w1s (q-display-view-id-for w1s 'docs 'main) sep-line 0) 'docs-dim))

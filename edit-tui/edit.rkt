@@ -8,6 +8,7 @@
          racket/string
          "app/bootstrap.rkt"
          "app/plugins.rkt"
+         "rebuild/app/assemble.rkt"
          "./core/model/resource.rkt"
          "./core/model/mode.rkt"
          "./core/model/world.rkt"
@@ -52,8 +53,14 @@
   (define file (and arg (file-exists? (string->path arg)) (resource-normalize-path arg)))
   (define initial-text (if file (file->string file) ""))
   (define initial-name (if file (or (path->string (file-name-from-path (string->path file))) file) ""))
+  (define bundle (assemble-runtime #:root root))
   (define-values (program world0)
-    (bootstrap #:plugins (default-plugins root)
+    (bootstrap #:plugins (bundle-plugins bundle)
+               #:help-lines (bundle-help-lines bundle)
+               #:host-command-tables (bundle-host-command-tables bundle)
+               #:keymap-command-tables (bundle-plugin-command-tables bundle)
+               #:keymap-mode-tables (bundle-plugin-mode-tables bundle)
+               #:i18n (bundle-i18n bundle)
                #:services (default-services)
                #:workspace-root root
                #:initial-text initial-text
