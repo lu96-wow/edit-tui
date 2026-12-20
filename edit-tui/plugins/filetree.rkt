@@ -39,6 +39,7 @@
                      (cons 'expanded expanded)
                      (cons 'show-hidden? #f)
                      (cons 'rows '())
+                     (cons 'opened-key #f)
                      (cons 'pending #f)
                      (cons 'key #f)
                      (cons 'find-query #f)
@@ -57,6 +58,7 @@
 (define (ft-expanded ps) (record-ref ps 'expanded '()))
 (define (ft-hidden? ps) (record-ref ps 'show-hidden? #f))
 (define (ft-rows ps) (record-ref ps 'rows '()))
+(define (ft-opened-key ps) (record-ref ps 'opened-key #f))
 (define (ft-pending ps) (record-ref ps 'pending #f))
 (define (ft-key ps) (record-ref ps 'key #f))
 (define (ft-find-query ps) (record-ref ps 'find-query #f))
@@ -143,6 +145,9 @@
 (define (opened-paths world)
   (resources-opened-paths (q-resources world)))
 
+(define (opened-key world)
+  (sort (hash-keys (opened-paths world)) string<?))
+
 (define (find-line rows path)
   (for/first ([row (in-list rows)] [i (in-naturals)]
               #:when (equal? (row-path row) path))
@@ -156,20 +161,21 @@
     (display-write! world* disp
                     (map cadr proj)
                     (map car proj)))
-  (define path (ft-pending-cursor ps))
+  (define ps* (ft-set ps 'opened-key (opened-key world*)))
+  (define path (ft-pending-cursor ps*))
   (cond
     [(not path)
-     (values w2 ps '())]
+     (values w2 ps* '())]
     [else
      (define line (find-line rows path))
      (cond
        [(not line)
-        (values w2 (ft-set-many ps (cons 'pending-cursor #f) (cons 'pending-column #f)) '())]
+        (values w2 (ft-set-many ps* (cons 'pending-cursor #f) (cons 'pending-column #f)) '())]
        [else
         (define-values (w3 _ok?)
           (display-set-cursor! w2 disp line
-                               #:column (or (ft-pending-column ps) 0)))
-        (values w3 (ft-set-many ps (cons 'pending-cursor #f) (cons 'pending-column #f))
+                               #:column (or (ft-pending-column ps*) 0)))
+        (values w3 (ft-set-many ps* (cons 'pending-cursor #f) (cons 'pending-column #f))
                 '())])]))
 
 ;;; ════════════════ 查找：路径展开 ════════════════
@@ -243,6 +249,15 @@
        (submit-job! caps world 'filetree-search '() tag snapshot))
      (values w1 (ft-set ps 'find-pending tag) fx)]))
 
+;; 打开文件集合变化时，直接用缓存的 rows 重绘，不必等待下一次磁盘 scan。
+(define (sync-opened world ps)
+  (define rows (ft-rows ps))
+  (cond
+    [(or (null? rows)
+         (equal? (opened-key world) (ft-opened-key ps)))
+     (values world ps '())]
+    [else (write-ft-view world ps rows)]))
+
 (define (sync-filetree caps world ps)
   (cond
     [(not (filetree-plugin-state? ps)) (values world ps '())]
@@ -251,7 +266,8 @@
        (display-ensure! world 'filetree 'main #:name "*filetree*"))
      (define-values (w1 ps1 fx1) (sync-scan caps world* ps))
      (define-values (w2 ps2 fx2) (sync-find caps w1 ps1))
-     (values w2 ps2 (append fx1 fx2))]))
+     (define-values (w3 ps3 fx3) (sync-opened w2 ps2))
+     (values w3 ps3 (append fx1 fx2 fx3))]))
 
 ;;; ════════════════ job result ════════════════
 

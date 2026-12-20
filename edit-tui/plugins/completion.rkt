@@ -232,6 +232,35 @@
              [col (q-view-point-column world vid)])
          (and text line col (c-include-context? text line col)))))
 
+;; 自动补全只允许在“输入/删除后的原位置”触发：光标移动 / 焦点切换后不触发。
+(define (anchor-moved? world ps)
+  (define vid (cs-ref ps 'target-vid))
+  (define line (cs-ref ps 'anchor-line))
+  (define col (cs-ref ps 'anchor-column))
+  (cond
+    [(not vid) #t]
+    [else
+     (define cur-line (q-view-point-line world vid))
+     (define cur-col (q-view-point-column world vid))
+     (or (not (equal? cur-line line))
+         (not (equal? cur-col col))
+         (not (equal? (q-focus-view-id world) vid)))]))
+
+;; 自动触发时，光标前一个字符必须是字母（数字 / 标点 / 空白后不弹补全）。
+(define (cursor-after-letter? world vid)
+  (define lines (q-view-lines world vid))
+  (define line (q-view-point-line world vid))
+  (define col (q-view-point-column world vid))
+  (and lines line col
+       (exact-nonnegative-integer? line)
+       (exact-nonnegative-integer? col)
+       (< line (length lines))
+       (positive? col)
+       (let* ([s (list-ref lines line)]
+              [c (min col (string-length s))])
+         (and (positive? c)
+              (char-alphabetic? (string-ref s (sub1 c)))))))
+
 (define completion-delay-ms 600)
 
 (define (clear-popup-fields ps)
@@ -344,7 +373,12 @@
           [(not target) (values world (close-state ps1) '())]
           [else
            (define-values (vid did mode _binding) (apply values target))
-           (open-completion! caps world ps1 vid did mode)])])]))
+           (cond
+             [(or (anchor-moved? world ps1)
+                  (not (cursor-after-letter? world vid)))
+              (values world (close-state ps1) '())]
+             [else
+              (open-completion! caps world ps1 vid did mode)])])])]))
 
 ;;; ════════════════ changes hook ════════════════
 
@@ -364,15 +398,11 @@
         ;; 文本一变化，旧的 completion job 结果就过期了；清掉 request-id，
         ;; 防止旧 prefix 的候选在稍后返回时把文档面板拉回去。
         (define base
-          (if (cs-ref ps 'open?)
-              (cs-set-many ps (list (cons 'target-version version)
-                                    (cons 'anchor-line (q-view-point-line world (cs-ref ps 'target-vid)))
-                                    (cons 'anchor-column (q-view-point-column world (cs-ref ps 'target-vid)))))
-              (cs-set-many ps (list (cons 'target-vid fvid)
-                                    (cons 'target-did did)
-                                    (cons 'target-version version)
-                                    (cons 'anchor-line (q-view-point-line world fvid))
-                                    (cons 'anchor-column (q-view-point-column world fvid))))))
+          (cs-set-many ps (list (cons 'target-vid fvid)
+                                (cons 'target-did did)
+                                (cons 'target-version version)
+                                (cons 'anchor-line (q-view-point-line world fvid))
+                                (cons 'anchor-column (q-view-point-column world fvid)))))
         ;; 用户还在继续输入：先收起当前弹窗（若开着），等停顿达到延迟后再重开。
         (define ps1 (hide-state base))
         (define binding (doc-binding-of caps world did))
@@ -445,67 +475,74 @@
   (cond
     [(not (cstate? ps)) (values world ps '())]
     [else
-     (define-values (world* disp)
-       (display-ensure! world 'completion 'main #:name "*completion*"))
+     (define tid (cs-ref ps 'timer-id))
      (cond
-       [(not (cs-ref ps 'open?))
-        (define ps* (if (cs-ref ps 'popup-rect) (clear-popup-fields ps) ps))
-        (define-values (w1 _changed?)
-          (display-write! world* disp '("") (list #f)))
-        (values w1 ps* '())]
+       [(and tid (anchor-moved? world ps))
+        ;; 光标移动 / 焦点切换会取消尚未触发的自动补全 timer。
+        (values world (cs-set ps 'timer-id #f)
+                (list (effect 'timer/cancel tid)))]
        [else
-        (define vid (cs-ref ps 'target-vid))
-        (define did (cs-ref ps 'target-did))
-        (define version (and did (q-doc-content-version world* did)))
-        (define line (and vid (q-view-point-line world* vid)))
-        (define col (and vid (q-view-point-column world* vid)))
-        (define fvid (q-focus-view-id world*))
+        (define-values (world* disp)
+          (display-ensure! world 'completion 'main #:name "*completion*"))
         (cond
-          [(or (not vid) (not version) (not line) (not col))
-           (values world* (close-state ps) '())]
-          [(not (equal? version (cs-ref ps 'target-version)))
-           (values world* (close-state ps) '())]
-          [(or (not (equal? line (cs-ref ps 'anchor-line)))
-               (not (equal? col (cs-ref ps 'anchor-column))))
-           (values world* (close-state ps) '())]
-          [(and fvid (not (equal? fvid vid)))
-           (values world* (close-state ps) '())]
+          [(not (cs-ref ps 'open?))
+           (define ps* (if (cs-ref ps 'popup-rect) (clear-popup-fields ps) ps))
+           (define-values (w1 _changed?)
+             (display-write! world* disp '("") (list #f)))
+           (values w1 ps* '())]
           [else
-           (define cands (cs-ref ps 'candidates))
+           (define vid (cs-ref ps 'target-vid))
+           (define did (cs-ref ps 'target-did))
+           (define version (and did (q-doc-content-version world* did)))
+           (define line (and vid (q-view-point-line world* vid)))
+           (define col (and vid (q-view-point-column world* vid)))
+           (define fvid (q-focus-view-id world*))
            (cond
-             [(null? cands) (values world* (close-state ps) '())]
+             [(or (not vid) (not version) (not line) (not col))
+              (values world* (close-state ps) '())]
+             [(not (equal? version (cs-ref ps 'target-version)))
+              (values world* (close-state ps) '())]
+             [(or (not (equal? line (cs-ref ps 'anchor-line)))
+                  (not (equal? col (cs-ref ps 'anchor-column))))
+              (values world* (close-state ps) '())]
+             [(and fvid (not (equal? fvid vid)))
+              (values world* (close-state ps) '())]
              [else
-              (define idx (min (cs-ref ps 'index) (sub1 (length cands))))
-              (define content (q-content-rect world*))
-              (define pos
-                (and content vid
-                     (world-view-point->screen world* vid
-                                               (cs-ref ps 'anchor-line)
-                                               (cs-ref ps 'anchor-column))))
-              (define layout
-                (layout-popup cands idx content pos (cs-ref ps 'scroll-start 0)))
+              (define cands (cs-ref ps 'candidates))
               (cond
-                [(not layout)
-                 (values world* (clear-popup-fields ps) '())]
+                [(null? cands) (values world* (close-state ps) '())]
                 [else
-                 (define ps*
-                   (cs-set-many ps
-                                (list (cons 'index idx)
-                                      (cons 'popup-rect
-                                            (rect->data (popup-layout-rect layout)))
-                                      (cons 'inner-width (popup-layout-inner-width layout))
-                                      (cons 'scroll-start (popup-layout-scroll-start layout)))))
-                 (define-values (w1 _changed?)
-                   (display-write! world*
-                                   disp
-                                   (popup-layout-lines layout)
-                                   (popup-layout-faces layout)))
-                 (define-values (w2 _ok?)
-                   (display-set-cursor! w1
-                                        disp
-                                        (popup-layout-cursor-row layout)
-                                        #:column 0))
-                 (values w2 ps* '())])])])])]))
+                 (define idx (min (cs-ref ps 'index) (sub1 (length cands))))
+                 (define content (q-content-rect world*))
+                 (define pos
+                   (and content vid
+                        (world-view-point->screen world* vid
+                                                  (cs-ref ps 'anchor-line)
+                                                  (cs-ref ps 'anchor-column))))
+                 (define layout
+                   (layout-popup cands idx content pos (cs-ref ps 'scroll-start 0)))
+                 (cond
+                   [(not layout)
+                    (values world* (clear-popup-fields ps) '())]
+                   [else
+                    (define ps*
+                      (cs-set-many ps
+                                   (list (cons 'index idx)
+                                         (cons 'popup-rect
+                                               (rect->data (popup-layout-rect layout)))
+                                         (cons 'inner-width (popup-layout-inner-width layout))
+                                         (cons 'scroll-start (popup-layout-scroll-start layout)))))
+                    (define-values (w1 _changed?)
+                      (display-write! world*
+                                      disp
+                                      (popup-layout-lines layout)
+                                      (popup-layout-faces layout)))
+                    (define-values (w2 _ok?)
+                      (display-set-cursor! w1
+                                           disp
+                                           (popup-layout-cursor-row layout)
+                                           #:column 0))
+                    (values w2 ps* '())])])])])])]))
 
 ;;; ════════════════ 命令 ════════════════
 
