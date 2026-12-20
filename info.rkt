@@ -18,4 +18,4 @@
 
 (define pkg-desc "A terminal editor written in Racket")
 (define pkg-authors '("lu96"))
-(define version "0.1.0")
+(define version "1.0.1")
