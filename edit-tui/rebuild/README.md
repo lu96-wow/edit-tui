@@ -70,4 +70,4 @@ rebuild/
 - [x] layout resize mode keymap + mode-command 支持
 - [x] program 携带 messages runtime；docs / filetree / resources / completion / bilingual / core workflow / input / layout / surface / action 提示与固定文案全部走 i18n catalog（无内联 fallback 文案）
 - [x] 清理旧静态 help/keymap/文案兼容回退路径：删除 `core.help.lines` 静态 help、旧插件内置命令表与无 i18n 文案回退；核心/插件操作函数要求显式 `caps`
-- [x] M-l 翻译插件按语言包整理：`lang/racket/bilingual/data/<target-language>.rktd` + `language-pack` registry；settings `translation.target-language` 选择翻译器，镜像 pair 记录 translator-id，插件回调 / job 不再写死单一词典
+- [x] M-l 翻译插件按语言包整理：`lang/racket/bilingual/data/<target-language>.rktd` + `language-pack` registry；settings `translation.target-language` 选择翻译器（支持 locale 前缀，以及按 Unicode 文字体系识别：任意中文字符 -> 中文语言族，再匹配已注册语言包），镜像 pair 记录 translator-id，插件回调 / job 不再写死单一词典
