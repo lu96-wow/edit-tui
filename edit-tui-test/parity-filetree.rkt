@@ -80,8 +80,8 @@
 (check-equal? (length (filetree-state-find-matches ps4)) 2)
 (check-equal? (filetree-state-find-index ps4) 0)
 
-;; C-right 移到下一个匹配：展开 dir 并定位到子文件行。
-(define w5 (run w4b (list (list 'key (key 'right 'ctrl)))))
+;; C-down 移到下一个匹配：展开 dir 并定位到子文件行。
+(define w5 (run w4b (list (list 'key (key 'down 'ctrl)))))
 (define ps5 (ft-state* w5))
 (check-equal? (filetree-state-find-index ps5) 1)
 (define lines5 (string-split (ft-view-text w5) "\n" #:trim? #f))

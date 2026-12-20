@@ -238,27 +238,27 @@
                 [(> (string-length a) (string-length b)) #f]
                 [else (string<? a b)]))))
 
-;; 完全等于 prefix 的候选取最后：默认选中真正的补全候选，避免文档面板
-;; 只跟着刚输入的半截前缀跳。
-(define (exact-prefix-last cands prefix)
+;; 完全等于 prefix 的候选取第一：C-o / 自动补全默认选中当前词本身，
+;; 这样 docs 查询跟随的是用户正在输入 / 查询的完整词。
+(define (exact-prefix-first cands prefix)
   (define (exact? x) (string=? x prefix))
-  (append (filter (lambda (x) (not (exact? x))) cands)
-          (filter exact? cands)))
+  (append (filter exact? cands)
+          (filter (lambda (x) (not (exact? x))) cands)))
 
 (define (completion-candidates ctx prefix [cache #f])
-  (exact-prefix-last
+  (exact-prefix-first
    (completion-rank (completion-filter (completion-pool ctx cache) prefix))
    prefix))
 
 ;; 只从本地池取（不加载模块），给需要快速首屏的调用方。
 (define (completion-candidates/local ctx prefix)
-  (exact-prefix-last
+  (exact-prefix-first
    (completion-rank (completion-filter (completion-local-pool ctx) prefix))
    prefix))
 
 ;; 只从 require / #lang 的导出取。
 (define (completion-candidates/required ctx prefix [cache #f])
-  (exact-prefix-last
+  (exact-prefix-first
    (completion-rank
     (completion-filter (completion-required-pool ctx cache) prefix))
    prefix))
@@ -430,9 +430,13 @@
      (define prefix (completion-prefix text line col))
      (cond
        [(require-string-context? text line col)
-        (local-module-candidates (base-dir-of path) open prefix)]
+        (exact-prefix-first
+         (local-module-candidates (base-dir-of path) open prefix)
+         prefix)]
        [else
-        (completion-filter (module-path-pool cache) prefix)])]
+        (exact-prefix-first
+         (completion-filter (module-path-pool cache) prefix)
+         prefix)])]
     [else
      (define ctx (make-completion-context path text
                                          #:open open

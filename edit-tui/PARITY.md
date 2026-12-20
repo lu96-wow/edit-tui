@@ -55,7 +55,7 @@
 - [x] **find**：
   - `C-x f` 打开输入栏，提交后选中最近匹配并 flash `find i/n`；
   - 空 query flash `find: empty query`，无匹配 flash `find: no match: ...`；
-  - `C-left/C-right` 在匹配项循环，越界 wrap；
+  - `C-up/C-down` 在匹配项循环，越界 wrap；
   - 查找跟随当前 focus view，文本变化后重算 matches。
 - [x] **replace**：
   - `C-x c f` 完整标识符匹配；`C-x c s` 子字符串匹配；
@@ -96,7 +96,7 @@
 ### filetree
 - [x] 树根 + 展开/折叠；展开后 pending-cursor 定位与列保持；隐藏文件默认隐藏并可切换。
 - [x] `C-f s` 递归查找（上限 200，no match / N+ matches / i/n flash），
-  `Esc` 清除查找，`C-left/C-right` 在匹配项切换并展开祖先目录 / 聚焦目标行。
+  `Esc` 清除查找，`C-up/C-down` 在匹配项切换并展开祖先目录 / 聚焦目标行。
 - [x] `C-f n` 新建文件、`C-f C-f n` 新建目录（输入栏，默认当前行父目录；
   非法名字保持输入栏并 flash）。
 - [x] `C-f r` 重命名（预填旧名，更新已打开 resource path/mode）；

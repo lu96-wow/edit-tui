@@ -94,10 +94,10 @@
 
 ;;; ════════════════ 候选计算（纯；service 与本地首屏共用） ════════════════
 
-(define (exact-prefix-last cands prefix)
+(define (exact-prefix-first cands prefix)
   (define (exact? x) (string=? x prefix))
-  (append (filter (lambda (x) (not (exact? x))) cands)
-          (filter exact? cands)))
+  (append (filter exact? cands)
+          (filter (lambda (x) (not (exact? x))) cands)))
 
 (define (doc-binding-of caps world did)
   (and did (program-doc-binding (caps-program caps) world did)))
@@ -149,7 +149,7 @@
     (case mode
       [(c) (c-completion-rank filtered)]
       [else (completion-rank filtered)]))
-  (exact-prefix-last ranked prefix))
+  (exact-prefix-first ranked prefix))
 
 ;; request = (list did version line col local-only? [binding-data])；
 ;; binding-data = (list 'doc-binding source-did source-version mode)。
@@ -296,7 +296,8 @@
       (list (action 'docs/show name 'follow))
       '()))
 
-(define (open-completion! caps world ps vid did mode)
+(define (open-completion! caps world ps vid did mode
+                           #:force-open? [force-open? #f])
   (cond
     [(not (cstate? ps)) (values world ps '())]
     [else
@@ -322,7 +323,9 @@
                                       line #t)
                prefix)
               (compute-candidates world (list did version line col #t))))
-        (define open? (has-other-candidates? local prefix))
+        (define open? (and (pair? local)
+                           (or force-open?
+                               (has-other-candidates? local prefix))))
         (define c1
           (cs-set-many (empty-cstate)
                        (list (cons 'target-vid vid)
@@ -455,7 +458,9 @@
           (and (pair? old-cands)
                (list-ref old-cands (min old-idx (sub1 (length old-cands))))))
         (define idx (min old-idx (sub1 (length candidate-pool))))
-        (define open? (has-other-candidates? candidate-pool prefix))
+        ;; 手动 C-o 已打开的菜单即使最终只有当前词本身也保持显示。
+        (define open? (or (cs-ref ps 'open?)
+                          (has-other-candidates? candidate-pool prefix)))
         (define ps*
           (cs-set-many (cs-set ps 'request-id #f)
                        (list (cons 'candidates candidate-pool)
@@ -593,7 +598,7 @@
      (values (flash-world world* "completion: focus is not Racket/C editor") ps '())]
     [else
      (define-values (vid did mode _binding) (apply values target))
-     (open-completion! caps world* ps vid did mode)]))
+     (open-completion! caps world* ps vid did mode #:force-open? #t)]))
 
 ;;; ════════════════ overlay / plugin ════════════════
 

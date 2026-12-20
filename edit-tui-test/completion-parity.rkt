@@ -143,11 +143,13 @@
   (define-values (w3 _fx3) (step c w2 (list 'key (key 'o 'ctrl))))
   (define cs (cstate-of w3))
   (check-true (and (member "main" (completion-state-candidates cs)) #t))
-  (check-false (completion-state-open? cs))
-  (check-equal? (get-overlays c w3) '())
+  ;; 手动 C-o 即使只有当前词本身这一个候选，也要打开菜单给出可见反馈。
+  (check-true (completion-state-open? cs))
+  (check-equal? (length (get-overlays c w3)) 1)
   (define before (q-doc-text w3 editor-doc-id))
   (define-values (w4 _fx4) (step c w3 (list 'key (key 'enter))))
-  (check-not-equal? (q-doc-text w4 editor-doc-id) before))
+  (check-false (completion-state-open? (cstate-of w4)))
+  (check-equal? (q-doc-text w4 editor-doc-id) before))
 
 ;;; ════════════════ 3. changes -> 停顿延迟 timer -> 自动开本地菜单 + job ════════════════
 
@@ -161,20 +163,44 @@
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
-  ;; 在末尾空行编辑，随后把光标放回 prefix "ma"。
-  (define-values (w2 _ign160) (surface-set-point! c w1 editor-vid 3 0))
-  (define-values (w3 fx3) (surface-insert! c w2 editor-vid "x"))
+  ;; 编辑后在原位置不动：停顿后自动打开本地菜单 + 提交 job。
+  (define-values (w2 _ign160) (surface-set-point! c w1 editor-vid 2 5))
+  (define-values (w3 fx3) (surface-insert! c w2 editor-vid "i"))
   (define te (find-timer fx3))
   (check-true (and te #t))
   (check-equal? (list-ref te 3) 600)
   (define tid (list-ref te 2))
-  (define-values (w4 _ign166) (surface-set-point! c w3 editor-vid 2 5))
-  (define-values (w5 fx5) (step c w4 (list 'timer tid)))
-  (define cs5 (cstate-of w5))
-  (check-equal? (completion-state-timer-id cs5) #f)
-  (check-true (completion-state-open? cs5))
-  (check-true (and (member "main" (completion-state-candidates cs5)) #t))
-  (check-true (and (find-job fx5 'completion) #t)))
+  (define-values (w4 fx4) (step c w3 (list 'timer tid)))
+  (define cs4 (cstate-of w4))
+  (check-equal? (completion-state-timer-id cs4) #f)
+  (check-true (completion-state-open? cs4))
+  (check-true (and (member "main" (completion-state-candidates cs4)) #t))
+  (check-true (and (find-job fx4 'completion) #t))
+  ;; 编辑后移动光标到单词末尾：不应触发自动补全。
+  (define-values (w5 _ign161) (surface-set-point! c w1 editor-vid 3 0))
+  (define-values (w6 fx6) (surface-insert! c w5 editor-vid "x"))
+  (define te6 (find-timer fx6))
+  (check-true (and te6 #t))
+  (define-values (w7 _ign162) (surface-set-point! c w6 editor-vid 2 5))
+  (define-values (w8 fx8) (step c w7 (list 'timer (list-ref te6 2))))
+  (check-equal? (completion-state-timer-id (cstate-of w8)) #f)
+  (check-false (completion-state-open? (cstate-of w8)))
+  (check-false (and (find-job fx8 'completion) #t))
+  ;; 光标前一个字符不是字母时不自动触发。
+  (define-values (w9 _ign163) (surface-set-point! c w1 editor-vid 2 2))
+  (define-values (w10 fx10) (surface-insert! c w9 editor-vid "9"))
+  (define te10 (find-timer fx10))
+  (check-true (and te10 #t))
+  (define-values (w11 _fx11) (step c w10 (list 'timer (list-ref te10 2))))
+  (check-false (completion-state-open? (cstate-of w11)))
+  ;; 删除后光标前仍有字母：允许触发。
+  (define-values (w12 _ign164) (surface-set-point! c w1 editor-vid 2 5))
+  (define-values (w13 _ign165) (surface-insert! c w12 editor-vid "x"))
+  (define-values (w14 fx14) (surface-delete! c w13 editor-vid 'backspace))
+  (define te14 (find-timer fx14))
+  (check-true (and te14 #t))
+  (define-values (w15 _fx15) (step c w14 (list 'timer (list-ref te14 2))))
+  (check-true (completion-state-open? (cstate-of w15))))
 
 ;;; ════════════════ 4. C：include 上下文空 prefix 可打开，候选为头文件 ════════════════
 
@@ -261,11 +287,11 @@
   (check-false (completion-state-open? (cstate-of w6)))
   (check-equal? (get-overlays c w6) '()))
 
-;;; ════════════════ 6. C：候选人本身排最后；docs 跟随输入 / 选中的候选 ════════════════
+;;; ════════════════ 6. C：候选人本身排第一；docs 跟随输入 / 选中的候选 ════════════════
 
 (let ()
   (define-values (p w0)
-    (bootstrap #:initial-text "retu"
+    (bootstrap #:initial-text "int"
                #:initial-name "demo.c"
                #:initial-path "/tmp/completion-demo.c"
                #:plugins (list (make-docs-plugin #:pane-id 'docs)
@@ -273,21 +299,22 @@
                #:screen (rect 0 0 60 20)))
   (define c (make-caps p))
   (define w1 (resize-step c w0))
-  (define-values (w2 _fx-pt) (surface-set-point! c w1 editor-vid 0 4))
+  (define-values (w2 _fx-pt) (surface-set-point! c w1 editor-vid 0 3))
   (define-values (w3 fx3) (step c w2 (list 'key (key 'o 'ctrl))))
   (define cs (cstate-of w3))
-  ;; 前缀本身 "retu" 不再抢默认选中项，默认选中的是真正的补全 "return"。
-  (check-equal? (car (completion-state-candidates cs)) "return")
+  ;; 前缀本身 "int" 排第一并默认选中，docs 查询的也是当前前缀。
+  (check-equal? (car (completion-state-candidates cs)) "int")
+  (check-true (and (member "int8_t" (completion-state-candidates cs)) #t))
   (check-equal? (docs-state-name (docs-sexpr->state (world-plugin-state w3 'docs)))
-                "return")
+                "int")
   (define comp-job (find-job fx3 'completion))
   (define docs-job (find-job fx3 'docs))
   (check-true (and comp-job #t))
   (check-true (and docs-job #t))
-  (check-equal? (list-ref docs-job 5) (list 'docs "return"))
+  (check-equal? (list-ref docs-job 5) (list 'docs "int"))
 
   ;; 输入继续变化：弹窗立即收起并重新排停顿 timer；旧的 completion job 结果不能把 docs 拉回旧词。
-  (define-values (w4 fx4) (surface-insert! c w3 editor-vid "r"))
+  (define-values (w4 fx4) (surface-insert! c w3 editor-vid "8"))
   (check-false (completion-state-open? (cstate-of w4)))
   (define te4 (find-timer fx4))
   (check-true (and te4 #t))
@@ -295,13 +322,13 @@
   (define-values (w5 fx5)
     (step c w4
           (list 'job-result (list-ref comp-job 2) 'completion
-                (list "retu" "return")
+                (list "int" "int8_t" "int16_t")
                 (list 'completion (q-doc-version w4 editor-doc-id)))))
   (check-equal? (docs-state-name (docs-sexpr->state (world-plugin-state w5 'docs)))
-                "return")
+                "int")
   (check-false (find-job fx5 'docs)))
 
-;; 只有“输入本身”这一个候选时（打开菜单不弹 popup），docs 仍跟随当前输入。
+;; 只有“输入本身”这一个候选时，手动 C-o 仍打开菜单，docs 跟随当前输入。
 (let ()
   (define-values (p w0)
     (bootstrap #:initial-text "return"
@@ -314,7 +341,7 @@
   (define w1 (resize-step c w0))
   (define-values (w2 _fx-pt2) (surface-set-point! c w1 editor-vid 0 6))
   (define-values (w3 fx3) (step c w2 (list 'key (key 'o 'ctrl))))
-  (check-false (completion-state-open? (cstate-of w3)))
+  (check-true (completion-state-open? (cstate-of w3)))
   (check-equal? (docs-state-name (docs-sexpr->state (world-plugin-state w3 'docs)))
                 "return")
   (define docs-job (find-job fx3 'docs))

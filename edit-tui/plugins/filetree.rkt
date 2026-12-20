@@ -805,11 +805,11 @@
                     (or (ft-find-query ps)
                         (pair? (ft-find-matches ps)))))
       #:run (lambda (caps world ps) (clear-find-command caps world ps)))]
-    [(key 'left 'ctrl)
+    [(key 'up 'ctrl)
      (make-guarded-command
       #:when (lambda (caps world ps) (ft-focused? world ps))
       #:run (lambda (caps world ps) (find-step-command caps world ps -1)))]
-    [(key 'right 'ctrl)
+    [(key 'down 'ctrl)
      (make-guarded-command
       #:when (lambda (caps world ps) (ft-focused? world ps))
       #:run (lambda (caps world ps) (find-step-command caps world ps 1)))]
@@ -871,7 +871,7 @@
     "  C-h              显 / 隐 dotfile"
     "  C-f s            递归查找"
     "  Esc              清除查找会话"
-    "  C-left / C-right 上一个 / 下一个查找结果"
+    "  C-up / C-down    上一个 / 下一个查找结果"
     "  C-f n            新建文件"
     "  C-f C-f n        新建目录"
     "  C-f r            重命名"

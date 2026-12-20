@@ -487,21 +487,21 @@
   (define w-base (resize-step c wa))
   (define-values (w-comp fx-comp) (step c w-base (list 'key (key 'o 'ctrl))))
 
-  ;; 候选是源词 "map" 的翻译形式 "映射"；docs 反向映射 映射 -> map，
-  ;; 并把 docs job 指向源文档。
-  (check-equal? (car (completion-state-candidates
-                      (world-plugin-state w-comp 'completion)))
-                "映射")
+  ;; 与当前前缀完全匹配的候选 "映" 排第一并默认选中，docs 跟随当前前缀；
+  ;; 候选池同时包含源词 "map" 的完整翻译形式 "映射"。
+  (check-equal? (completion-state-candidates
+                 (world-plugin-state w-comp 'completion))
+                '("映" "映射"))
   (check-equal? (docs-state-name
                  (docs-sexpr->state (world-plugin-state w-comp 'docs)))
-                "map")
+                "映")
   (define comp-job (find-job-fx fx-comp 'completion))
   (define docs-job (find-job-fx fx-comp 'docs))
   (check-true (and comp-job #t))
   (check-true (and docs-job #t))
-  (check-equal? (list-ref docs-job 5) (list 'docs "map"))
+  (check-equal? (list-ref docs-job 5) (list 'docs "映"))
   (define docs-payload (list-ref docs-job 4))
-  (check-equal? (list-ref docs-payload 0) "map")
+  (check-equal? (list-ref docs-payload 0) "映")
   (check-equal? (list-ref docs-payload 2) editor-doc-id)
   (check-equal? (list-ref docs-payload 4) 'racket)
 

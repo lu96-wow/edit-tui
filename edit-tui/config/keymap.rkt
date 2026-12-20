@@ -55,8 +55,8 @@
    (cons (seq (k 'x 'ctrl) (k 'n)) (list 'toggle-line-numbers))
    (cons (seq (k 'x 'ctrl) (k 'c) (k 'f)) (list 'replace-open 'full))
    (cons (seq (k 'x 'ctrl) (k 'c) (k 's)) (list 'replace-open 'substring))
-   (cons (seq (k 'left 'ctrl)) (list 'find-prev))
-   (cons (seq (k 'right 'ctrl)) (list 'find-next))
+   (cons (seq (k 'up 'ctrl)) (list 'find-prev))
+   (cons (seq (k 'down 'ctrl)) (list 'find-next))
    (cons (seq (k 'z 'ctrl)) (list 'undo))
    (cons (seq (k 'y 'ctrl)) (list 'redo))))
 

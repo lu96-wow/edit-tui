@@ -26,7 +26,7 @@
      ""
      "Find / Replace"
      "  C-x f            查找当前 buffer"
-     "  C-left / C-right 上一个 / 下一个匹配"
+     "  C-up / C-down    上一个 / 下一个匹配"
      "  C-x c f          选中文本作为源，完整匹配全局替换"
      "  C-x c s          选中文本作为源，子字符串全局替换"
      ""
