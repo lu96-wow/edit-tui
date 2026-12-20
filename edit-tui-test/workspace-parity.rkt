@@ -18,7 +18,8 @@
          "../edit-tui/core/api.rkt"
          "../edit-tui/core/job/api.rkt"
          "../edit-tui/lang/racket/api.rkt"
-         "../edit-tui/lang/racket/parse/codec.rkt")
+         "../edit-tui/lang/racket/parse/codec.rkt"
+         "../edit-tui/api/lang/source.rkt")
 
 (define (step-one program w ev)
   (step (make-caps program) w ev))
@@ -50,6 +51,12 @@
 (define caps (make-caps program))
 
 (define-values (w1 _fx1) (step caps w0 (list 'resize 80 24)))
+;; 光标移动不是编辑：源码快照对象应复用，不能被 prune 后重建。
+(define snap1 (source-store-ref (q-sources w1) (source-id 'buffer editor-doc-id)))
+(check-true (and snap1 #t))
+(define-values (w1-moved _fx1-moved) (step caps w1 (list 'key (key 'down))))
+(define snap2 (source-store-ref (q-sources w1-moved) (source-id 'buffer editor-doc-id)))
+(check-eq? snap1 snap2)
 (define ws1 (q-workspace w1))
 (check-true (and (workspace? ws1) #t))
 (define e1 (workspace-doc ws1 editor-doc-id))

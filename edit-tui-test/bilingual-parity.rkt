@@ -350,6 +350,19 @@
   (define mdid (bm:pair-mirror-doc-id pa))
   (check-true (string-contains? (q-doc-text w3 mdid) "定义"))
 
+  ;; 光标移动不是编辑：不重新提交翻译 job / timer，也不改动 mirror 内容。
+  (define-values (w3-focus-src _fx-focus-src ok-focus-src?)
+    (world-focus-view-if-attached! w3 editor-vid))
+  (check-true ok-focus-src?)
+  (define-values (w3-moved fx-moved)
+    (step c w3-focus-src (list 'key (key 'down))))
+  (check-equal? (q-doc-text w3-moved mdid)
+                (q-doc-text w3 mdid))
+  (check-false
+   (for/or ([e (in-list fx-moved)]
+            #:when (and (pair? e) (eq? (car e) 'effect)))
+     (memq (cadr e) '(job/submit timer/schedule))))
+
   ;; 源编辑：changes hook 只 schedule 80ms timer；mirror 尚未更新。
   (define-values (w4 fx4)
     (surface-replace-lines! c w3 editor-vid 3 4 (list "(define (add a b)")))

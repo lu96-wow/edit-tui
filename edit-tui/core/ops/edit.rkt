@@ -473,19 +473,88 @@
 (define (point-end* lines p)
   (point (point-line p) (line-length lines (point-line p))))
 
-(define (nav-point lines dir extend?)
-  (define f
+;;; 光标移动走 doc track 的按行访问（O(1) 行定位 / O(行宽) 列移动），
+;;; 不再为了上下左右移动把整篇文档 track->list 展开。
+(define (doc-line-count* doc)
+  (max 1 (track-length (doc-text-track doc))))
+
+(define (doc-clamp-point* doc p)
+  (define n (doc-line-count* doc))
+  (define l (max 0 (min (point-line p) (sub1 n))))
+  (define len (doc-line-length doc l))
+  (point l (max 0 (min (point-column p) len))))
+
+(define (doc-clamp-selections* doc sels)
+  (selections-clamp sels
+                    (doc-line-count* doc)
+                    (lambda (ln) (doc-line-length doc ln))))
+
+(define (doc-point-left* doc p)
+  (define l (point-line p))
+  (define c (point-column p))
+  (cond
+    [(> c 0) (point l (sub1 c))]
+    [(> l 0)
+     (define pl (sub1 l))
+     (point pl (doc-line-length doc pl))]
+    [else (point 0 0)]))
+
+(define (doc-point-right* doc p)
+  (define l (point-line p))
+  (define c (point-column p))
+  (define len (doc-line-length doc l))
+  (cond
+    [(< c len) (point l (add1 c))]
+    [(< (add1 l) (doc-line-count* doc)) (point (add1 l) 0)]
+    [else (point l len)]))
+
+(define (doc-point-up* doc p)
+  (define l (max 0 (sub1 (point-line p))))
+  (doc-clamp-point* doc (point l (point-column p))))
+
+(define (doc-point-down* doc p)
+  (define l (min (sub1 (doc-line-count* doc)) (add1 (point-line p))))
+  (doc-clamp-point* doc (point l (point-column p))))
+
+(define (doc-nav-point doc dir extend?)
+  (define n (doc-line-count* doc))
+  (define (f p)
+    (define l (max 0 (min (point-line p) (sub1 n))))
     (case dir
-      [(left) (lambda (x) (point-left* lines x))]
-      [(right) (lambda (x) (point-right* lines x))]
-      [(up) (lambda (x) (point-up* lines x))]
-      [(down) (lambda (x) (point-down* lines x))]
-      [(home) (lambda (x) (point-home* lines x))]
-      [(end) (lambda (x) (point-end* lines x))]
+      [(left) (doc-point-left* doc (point l (point-column p)))]
+      [(right) (doc-point-right* doc (point l (point-column p)))]
+      [(up) (doc-point-up* doc (point l (point-column p)))]
+      [(down) (doc-point-down* doc (point l (point-column p)))]
+      [(home) (point l 0)]
+      [(end) (point l (doc-line-length doc l))]
       [else (error 'nav-point "未知方向：~a" dir)]))
   (if extend?
       (lambda (s) (selection (selection-anchor s) (f (selection-head s))))
       (lambda (s) (caret (f (selection-head s))))))
+
+(define (doc-view-ensure* doc v)
+  (define vp (view-viewport v))
+  (define p (doc-clamp-point* doc (view-point v)))
+  (define line (point-line p))
+  (define col (point-column p))
+  (define h (max 1 (viewport-height vp)))
+  (define w (max 1 (viewport-width vp)))
+  (define top0 (min (viewport-top-line vp) line))
+  (define top
+    (cond
+      [(< line top0) line]
+      [(>= line (+ top0 h)) (max 0 (- line (sub1 h)))]
+      [else top0]))
+  (define left
+    (cond
+      [(< col (viewport-left-column vp)) col]
+      [(>= col (+ (viewport-left-column vp) w))
+       (max 0 (- col (sub1 w)))]
+      [else (viewport-left-column vp)]))
+  (struct-copy view v
+               [viewport (struct-copy viewport vp
+                                      [top-line top]
+                                      [left-column left])]))
 
 (define (move-primary w vid dir extend? page-lines)
   (define did (q-view-doc-id w vid))
@@ -493,30 +562,30 @@
   (cond
     [(not doc) (values w '())]
     [else
-     (define lines (doc-lines doc))
      (define sels0 (or (q-view-selections w vid)
                        (selections-one (caret (point 0 0)))))
-     (define sels (clamp-selections lines sels0))
+     (define sels (doc-clamp-selections* doc sels0))
      (define sels*
-       (if (eq? dir 'page-up)
-           (selections-go sels
-                          (lambda (p)
-                            (let loop ([p p] [n (max 1 (sub1 page-lines))])
-                              (if (<= n 0) p (loop (point-up* lines p) (sub1 n))))))
-           (if (eq? dir 'page-down)
-               (selections-go sels
-                              (lambda (p)
-                                (let loop ([p p] [n (max 1 (sub1 page-lines))])
-                                  (if (<= n 0) p (loop (point-down* lines p) (sub1 n))))))
-               (selections-map sels (nav-point lines dir extend?)))))
-     (define sels** (clamp-selections lines sels*))
+       (cond
+         [(eq? dir 'page-up)
+          (selections-go sels
+                         (lambda (p)
+                           (let loop ([p p] [n (max 1 (sub1 page-lines))])
+                             (if (<= n 0) p (loop (doc-point-up* doc p) (sub1 n))))))]
+         [(eq? dir 'page-down)
+          (selections-go sels
+                         (lambda (p)
+                           (let loop ([p p] [n (max 1 (sub1 page-lines))])
+                             (if (<= n 0) p (loop (doc-point-down* doc p) (sub1 n))))))]
+         [else (selections-map sels (doc-nav-point doc dir extend?))]))
+     (define sels** (doc-clamp-selections* doc sels*))
      (define st* (update-view-selections (world-store w) vid sels**))
      (define w1 (world-with-store w st*))
      (define v1 (q-view w1 vid))
      (define w2
        (if v1
            (let-values ([(st2 _) (store-update-view (world-store w1) vid
-                                                     (lambda (v) (view-ensure lines v)))])
+                                                     (lambda (v) (doc-view-ensure* doc v)))])
              (world-with-store w1 st2))
            w1))
      (values w2 '())]))
@@ -530,8 +599,7 @@
   (cond
     [(not doc) (values w '())]
     [else
-     (define lines (doc-lines doc))
-     (define p (clamp-point lines (point line col)))
+     (define p (doc-clamp-point* doc (point line col)))
      (define old-sels (or (q-view-selections w vid)
                           (selections-one (caret p))))
      (define new-sels
@@ -549,17 +617,17 @@
     [(not doc) (values w '())]
     [else
      (define st* (update-view-selections (world-store w) vid
-                                         (clamp-selections (doc-lines doc) sels)))
+                                         (doc-clamp-selections* doc sels)))
      (values (world-with-store w st*) '())]))
 
-(define (scroll-view-by! w vid lines delta)
+(define (scroll-view-by! w vid line-count delta)
   (let-values ([(st* _)
                 (store-update-view
                  (world-store w) vid
                  (lambda (v*)
                    (define vp (view-viewport v*))
                    (define max-top
-                     (max 0 (- (length lines) (viewport-height vp))))
+                     (max 0 (- line-count (viewport-height vp))))
                    (define top
                      (max 0 (min max-top (+ (viewport-top-line vp) delta))))
                    (struct-copy view v*
@@ -573,15 +641,15 @@
   (cond
     [(not doc) (values w '())]
     [else
-     (define lines (doc-lines doc))
+     (define line-count (doc-line-count* doc))
      (cond
        [(number? which)
-        (scroll-view-by! w vid lines which)]
+        (scroll-view-by! w vid line-count which)]
        [(memq which '(page-up page-down))
         (define v (q-view w vid))
         (move-primary w vid which #f (viewport-height (view-viewport v)))]
        [else
-        (scroll-view-by! w vid lines 0)])]))
+        (scroll-view-by! w vid line-count 0)])]))
 
 (define (world-raw-ensure! w vid)
   (define did (q-view-doc-id w vid))
@@ -589,9 +657,8 @@
   (cond
     [(not doc) (values w '())]
     [else
-     (define lines (doc-lines doc))
      (let-values ([(st* _) (store-update-view (world-store w) vid
-                                               (lambda (v) (view-ensure lines v)))])
+                                               (lambda (v) (doc-view-ensure* doc v)))])
        (values (world-with-store w st*) '()))]))
 
 ;; undo / redo 共用：切换文档版本、生成 diff changes、clamp 所有 view。

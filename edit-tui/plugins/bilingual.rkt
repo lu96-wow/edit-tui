@@ -62,6 +62,15 @@
   (define base (translator-for-id (pair-translator-id p)))
   (and base (lexicon->translator base (state-lexicon st))))
 
+;; 只比较 translator 的版本键，不构造完整 translator。
+;; translator-with-overrides 会重新派生片段字典；sync 每帧都跑，光标移动路径上
+;; 不能为了版本比较重算整个映射表。
+(define (pair-translator-version-key st p)
+  (define base (translator-for-id (pair-translator-id p)))
+  (and base
+       (list (translator-version base)
+             (lexicon-generation (state-lexicon st)))))
+
 (define (lookup-translated table word)
   (and (string? word)
        (let ([hit (hash-ref table word #f)])
@@ -265,12 +274,12 @@
   (define mdid (pair-mirror-doc-id p))
   (define source-version (q-doc-content-version world src-did))
   (define mirror-version (q-doc-content-version world mdid))
-  (define tr (pair-translator st p))
+  (define tr-version (pair-translator-version-key st p))
   (cond
     [(or (not source-version) (not mirror-version)) (values world st)]
     [(or (pair-force-full? p)
-         (and tr
-              (not (equal? (translator-version tr)
+         (and tr-version
+              (not (equal? tr-version
                            (pair-translator-version p)))))
      (full-project-pair-sync world st p)]
     [(and (equal? source-version (pair-source-version p))
@@ -385,8 +394,7 @@
   (define mdid (pair-mirror-doc-id p))
   (define source-version (q-doc-content-version world src-did))
   (define mirror-version (q-doc-content-version world mdid))
-  (define tr (pair-translator st p))
-  (define current-tr-version (and tr (translator-version tr)))
+  (define current-tr-version (pair-translator-version-key st p))
   (cond
     [(or (not source-version) (not mirror-version))
      (values world st '())]
@@ -441,26 +449,31 @@
   (define col (q-view-point-column world vid))
   (and line col (cons line col)))
 
-(define (line-at lines line)
-  (and (< line (length lines)) (list-ref lines line)))
+(define (view-line-at world vid line)
+  (define did (q-view-doc-id world vid))
+  (and did (q-doc-line world did line)))
 
+(define (view-line-count world vid)
+  (define did (q-view-doc-id world vid))
+  (and did (length (or (q-doc-lines world did) '()))))
+
+;; 只在 leader viewport 的锚点真的变化时才会走到这里；不要再 string-split 整篇文档，
+;; 直接按行号读 track（O(1) 行访问），避免长按移动光标时每帧重建两份行表。
 (define (sync-viewport! world leader-vid follower-vid)
   (define la (view-anchor world leader-vid))
   (define lc (view-cursor world leader-vid))
-  (define leader-text (q-view-text world leader-vid))
-  (define follower-text (q-view-text world follower-vid))
+  (define leader-count (view-line-count world leader-vid))
+  (define follower-count (view-line-count world follower-vid))
   (cond
-    [(or (not la) (not leader-text) (not follower-text)) world]
+    [(or (not la) (not leader-count) (not follower-count)) world]
     [else
-     (define leader-lines (split-lines leader-text))
-     (define follower-lines (split-lines follower-text))
-     (define line (min (car la) (sub1 (max 1 (length follower-lines)))))
+     (define line (min (car la) (sub1 (max 1 follower-count))))
      (define ratio-line
        (min (if lc (car lc) (car la))
-            (sub1 (max 1 (length leader-lines)))
-            (sub1 (max 1 (length follower-lines)))))
-     (define leader-line-text (line-at leader-lines ratio-line))
-     (define target-line-text (line-at follower-lines ratio-line))
+            (sub1 (max 1 leader-count))
+            (sub1 (max 1 follower-count))))
+     (define leader-line-text (view-line-at world leader-vid ratio-line))
+     (define target-line-text (view-line-at world follower-vid ratio-line))
      (cond
        [(or (not leader-line-text) (not target-line-text)) world]
        [else
@@ -497,21 +510,24 @@
          [(and source-changed? mirror-changed?)
           (if (equal? (q-focus-view-id world) mirror-vid) 'mirror 'source)]
          [else #f]))
-     (define w1
-       (case leader
-         [(source) (sync-viewport! world src-vid mirror-vid)]
-         [(mirror) (sync-viewport! world mirror-vid src-vid)]
-         [else world]))
-     (define sa* (view-anchor w1 src-vid))
-     (define ma* (view-anchor w1 mirror-vid))
-     (if (and (equal? sa* old-sa) (equal? ma* old-ma))
-         (values w1 st)
-         (values w1
-                 (state-set-pair
-                  st
-                  (struct-copy pair p
-                               [source-anchor sa*]
-                               [mirror-anchor ma*]))))]))
+     (cond
+       [(not leader) (values world st)]
+       [else
+        (define w1
+          (case leader
+            [(source) (sync-viewport! world src-vid mirror-vid)]
+            [(mirror) (sync-viewport! world mirror-vid src-vid)]
+            [else world]))
+        (define sa* (view-anchor w1 src-vid))
+        (define ma* (view-anchor w1 mirror-vid))
+        (if (and (equal? sa* old-sa) (equal? ma* old-ma))
+            (values w1 st)
+            (values w1
+                    (state-set-pair
+                     st
+                     (struct-copy pair p
+                                  [source-anchor sa*]
+                                  [mirror-anchor ma*]))))])]))
 
 ;;; ════════════════ changes hooks ════════════════
 
@@ -1059,8 +1075,11 @@
          (cond
            [(not p) (values w st)]
            [else (sync-pair-viewport! w st p)])))
+     ;; st2 未变化时直接复用旧 ps，避免每帧对大状态做 encode + equal?。
      (define ps*
-       (let ([new (encode-ps st2)]) (if (equal? new ps) ps new)))
+       (if (eq? st2 st0)
+           ps
+           (encode-ps st2)))
      (values w2 ps* fx1)]))
 
 ;;; ════════════════ 命令 ════════════════

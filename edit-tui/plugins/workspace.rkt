@@ -88,16 +88,18 @@
 (define (buffer-source-snapshot store did)
   (source-store-ref store (source-id 'buffer did)))
 
+;; active-ids 是 doc-id 列表；source-snapshot-id 是 (source-id 'buffer did)，
+;; 必须比较它的 value，否则所有活跃 buffer 快照都会被当成 stale 删除，
+;; 导致每帧同步都重新 doc-text 全量重建 snapshot（光标移动路径严重卡顿）。
 (define (prune-inactive-buffers store active-ids)
   (define stale
     (for/list ([snap (in-list (source-store-all-snapshots store))]
                #:when (and (eq? (source-snapshot-authority snap) 'buffer)
-                           (not (member (source-snapshot-id snap) active-ids))))
+                           (not (member (source-id-value (source-snapshot-id snap))
+                                        active-ids))))
       (source-snapshot-id snap)))
   (for/fold ([st store]) ([id (in-list stale)])
-    (source-store-remove-buffer st (source-snapshot-id-value id))))
-
-(define (source-snapshot-id-value sid) (source-id-value sid))
+    (source-store-remove-buffer st (source-id-value id))))
 
 (define (build-source-store world active)
   (define active-ids (map resource-doc-id active))
