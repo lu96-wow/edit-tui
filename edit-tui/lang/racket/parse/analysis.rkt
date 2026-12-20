@@ -88,16 +88,16 @@
      (define h (and (symbol? (car pat)) (car pat)))
      (cond
        [(eq? h 'quote) '()]
-       [(eq? h '?) (append* (for/list ([x (in-list (cddr pat))]) (pattern-names x literals)))]
-       [(memq h '(and or)) (append* (for/list ([x (in-list (cdr pat))]) (pattern-names x literals)))]
+       [(eq? h '?) (append* (for/list ([x (in-list (pair-elems (cddr pat)))]) (pattern-names x literals)))]
+       [(memq h '(and or)) (append* (for/list ([x (in-list (pair-elems (cdr pat)))]) (pattern-names x literals)))]
        [(eq? h 'not) '()]
-       [(eq? h 'app) (append* (for/list ([x (in-list (cddr pat))]) (pattern-names x literals)))]
+       [(eq? h 'app) (append* (for/list ([x (in-list (pair-elems (cddr pat)))]) (pattern-names x literals)))]
        ;; (x ...) ：重复模式
        [(and (pair? (cdr pat)) (eq? (cadr pat) '...))
         (pattern-names (car pat) literals)]
        [else
         ;; 第一个元素是构造器 / 字面量，不绑定；其余按子模式处理。
-        (append* (for/list ([x (in-list (cdr pat))]) (pattern-names x literals)))])]
+        (append* (for/list ([x (in-list (pair-elems (cdr pat)))]) (pattern-names x literals)))])]
     [(vector? pat)
      (append* (for/list ([x (in-vector pat)]) (pattern-names x literals)))]
     [else '()]))
@@ -123,7 +123,9 @@
 ;;; ════════════════ 表单遍历 ════════════════
 
 (define (walk-all forms)
-  (append* (for/list ([f (in-list forms)]) (walk f))))
+  ;; forms 可能是残缺 / 点对列表（例如 .rktd 的 (keymap (feature . core) ...)），
+  ;; 统一用 pair-elems 展成 proper list，保证分析器对任意输入是全函数。
+  (append* (for/list ([f (in-list (pair-elems forms))]) (walk f))))
 
 (define (walk-body forms)
   (walk-all forms))
@@ -139,7 +141,7 @@
 
 (define (for-clause-names clauses)
   (append*
-   (for/list ([c (in-list clauses)])
+   (for/list ([c (in-list (pair-elems clauses))])
      (cond
        [(pair? c) (let-binding-names (car c))]
        [else '()]))))
@@ -148,8 +150,8 @@
 ;; 分析器只做“能收集多少算多少”，不能为了 cddr 越界把整个 buffer 打崩。
 (define (safe-cadr x) (and (pair? x) (pair? (cdr x)) (cadr x)))
 (define (safe-caddr x) (and (pair? x) (pair? (cdr x)) (pair? (cddr x)) (caddr x)))
-(define (safe-cddr x) (if (and (pair? x) (pair? (cdr x))) (cddr x) '()))
-(define (safe-cdddr x) (if (and (pair? x) (pair? (cdr x)) (pair? (cddr x))) (cdddr x) '()))
+(define (safe-cddr x) (if (and (pair? x) (pair? (cdr x))) (pair-elems (cddr x)) '()))
+(define (safe-cdddr x) (if (and (pair? x) (pair? (cdr x)) (pair? (cddr x))) (pair-elems (cdddr x)) '()))
 
 (define (walk form)
   (cond
@@ -197,7 +199,7 @@
 
        [(case-lambda)
         (append*
-         (for/list ([clause (in-list (cdr form))])
+         (for/list ([clause (in-list (pair-elems (cdr form)))])
            (cond
              [(and (pair? clause) (pair? (car clause)))
               (append (param-names (car clause)) (walk-body (cdr clause)))]
@@ -207,7 +209,7 @@
         (define bindings (and (pair? (cdr form)) (safe-cadr form)))
         (append
          (if (pair? bindings)
-             (append* (for/list ([b (in-list bindings)]) (let-binding-names b)))
+             (append* (for/list ([b (in-list (pair-elems bindings))]) (let-binding-names b)))
              '())
          (walk-all (if (pair? bindings) bindings '()))
          (walk-body (safe-cddr form)))]
@@ -216,7 +218,7 @@
         (define bindings (and (pair? (cdr form)) (safe-cadr form)))
         (append
          (if (pair? bindings)
-             (append* (for/list ([b (in-list bindings)]) (let-binding-names b)))
+             (append* (for/list ([b (in-list (pair-elems bindings))]) (let-binding-names b)))
              '())
          (walk-all (if (pair? bindings) bindings '()))
          (walk-body (safe-cddr form)))]
@@ -227,10 +229,10 @@
         (define value-bindings (and (pair? (safe-cddr form)) (safe-caddr form)))
         (append
          (if (pair? syntax-bindings)
-             (append* (for/list ([b (in-list syntax-bindings)]) (let-binding-names b)))
+             (append* (for/list ([b (in-list (pair-elems syntax-bindings))]) (let-binding-names b)))
              '())
          (if (pair? value-bindings)
-             (append* (for/list ([b (in-list value-bindings)]) (let-binding-names b)))
+             (append* (for/list ([b (in-list (pair-elems value-bindings))]) (let-binding-names b)))
              '())
          (walk-body (safe-cdddr form)))]
 
@@ -238,7 +240,7 @@
         (define bindings (and (pair? (cdr form)) (safe-cadr form)))
         (append
          (if (pair? bindings)
-             (append* (for/list ([b (in-list bindings)]) (let-binding-names b)))
+             (append* (for/list ([b (in-list (pair-elems bindings))]) (let-binding-names b)))
              '())
          (walk-all (if (pair? bindings) bindings '()))
          (walk-body (safe-cddr form)))]
@@ -258,7 +260,7 @@
             (if fold? (for-clause-names accs) '())
             (walk-all (if fold? accs '()))
             (for-clause-names clauses)
-            (walk-all (if (list? clauses) clauses '()))
+            (walk-all clauses)
             (walk-body body))]
 
           ;; ---------- match / syntax ----------
@@ -276,7 +278,7 @@
 
           [(memq head '(match-lambda match-lambda*))
            (append*
-            (for/list ([clause (in-list (cdr form))])
+            (for/list ([clause (in-list (pair-elems (cdr form)))])
               (cond
                 [(pair? clause)
                  (append (pattern-names (car clause))
@@ -287,7 +289,7 @@
            (define bindings (and (pair? (cdr form)) (safe-cadr form)))
            (append
             (if (pair? bindings)
-                (append* (for/list ([b (in-list bindings)])
+                (append* (for/list ([b (in-list (pair-elems bindings))])
                            (if (pair? b) (pattern-names (car b)) '())))
                 '())
             (walk-all (if (pair? bindings) bindings '()))
@@ -301,7 +303,7 @@
            (define bindings (and (pair? (cdr form)) (safe-cadr form)))
            (append
             (if (pair? bindings)
-                (append* (for/list ([b (in-list bindings)])
+                (append* (for/list ([b (in-list (pair-elems bindings))])
                            (if (pair? b) (pattern-names (car b)) '())))
                 '())
             (walk-all (if (pair? bindings) bindings '()))
@@ -334,7 +336,7 @@
            (walk-body (if (>= (length form) 4) (safe-cdddr form) '()))]
 
           [(memq head '(begin begin0))
-           (walk-body (cdr form))]
+           (walk-body (pair-elems (cdr form)))]
 
           [(memq head '(require provide))
            '()]

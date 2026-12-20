@@ -257,4 +257,30 @@
                           fake-result (list editor-doc-id 0))))
   (check-equal? (q-workspace aw8) before-ws))
 
+;;; ════════════════ 点对 S-expr（.rktd）分析全函数 ════════════════
+(let ()
+  (define rktd-text
+    (string-append
+     ";; source config\n"
+     "(keymap\n"
+     "  (feature . core)\n"
+     "  (plugin . #f)\n"
+     "  (groups\n"
+     "    ((id . core.global)\n"
+     "     (commands\n"
+     "       ((command . core/help)\n"
+     "        (scope . global)\n"
+     "        (keys \"C-x h\")\n"
+     "        (help (en . \"Help\") (zh-CN . \"帮助\")))))))\n"))
+  (check-true (module-analysis? (analyze-source "/tmp/config.rktd" rktd-text)))
+  (define-values (p w0)
+    (bootstrap #:initial-text rktd-text
+               #:initial-name "config.rktd"
+               #:initial-path "/tmp/config.rktd"
+               #:plugins (list workspace-plugin)
+               #:screen (rect 0 0 80 24)))
+  (define-values (w1 _fx1) (step-one p w0 (list 'resize 80 24)))
+  (check-equal? (q-errors w1) '())
+  (check-true (and (workspace-doc (q-workspace w1) editor-doc-id) #t)))
+
 (displayln "edit-tui-test/workspace-parity.rkt: ok")

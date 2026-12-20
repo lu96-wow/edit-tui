@@ -4,7 +4,12 @@
          "../edit-tui/host/render.rkt"
          "../edit-tui/render/paint.rkt"
          "../edit-tui/core/api.rkt"
+         "../edit-tui/core/face/api.rkt"
+         "../edit-tui/config/theme/chrome.rkt"
          (prefix-in br: "../core/api/render.rkt"))
+
+;; 状态栏输出只保留前景色，不铺背景色。
+(check-false (style-bg (cadr (assoc 'status-bar chrome-theme))))
 
 (install-default-theme!)
 

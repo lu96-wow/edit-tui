@@ -8,7 +8,7 @@
 
 (define chrome-theme
   (list
-   (list 'status-bar        (style (rgb 225 225 225) (rgb 40 44 52) '()))
+   (list 'status-bar        (style (rgb 225 225 225) #f '()))
    (list 'status-mode       (style (rgb 120 210 130) #f '(bold)))
    (list 'status-dirty      (style (rgb 230 160 90) #f '(bold)))
    (list 'message           (style (rgb 230 160 90) #f '()))
