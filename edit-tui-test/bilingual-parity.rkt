@@ -33,7 +33,17 @@
               'zh-racket)
 (check-equal? (bm:translator-id (bt:translator-for-id 'zh-racket))
               'zh-racket)
-(check-false (bt:translator-for-target-language "no-such-language"))
+;; 按文字体系识别 target-language，不要求写死 locale 字符串。
+(check-equal? (bm:translator-id (bt:translator-for-target-language "中文"))
+              'zh-racket)
+(check-equal? (bm:translator-id (bt:translator-for-target-language "简体中文"))
+              'zh-racket)
+(check-equal? (bm:translator-id (bt:translator-for-target-language "zh"))
+              'zh-racket)
+;; 没有英文语言包：拉丁字母值只识别为 en 语言族，不匹配任何已注册语言包。
+(check-false (bt:translator-for-target-language "English"))
+(check-false (bt:translator-for-target-language "abc"))
+(check-false (bt:translator-for-target-language "12345"))
 (check-false (bt:translator-for-id 'no-such-translator))
 
 (define (resize-step caps w)
