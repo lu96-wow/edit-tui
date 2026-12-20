@@ -14,6 +14,6 @@
     (c-color . #t)
     (completion . #t)
     (docs . #t)
-    (bilingual . #f))
+    (bilingual . #t))
   (translation
     (target-language . zh-CN)))

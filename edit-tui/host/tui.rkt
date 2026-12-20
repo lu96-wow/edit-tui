@@ -76,14 +76,20 @@
         (tui:on-source (runtime-event-channel runtime) on-async-source)
         (for ([ev (in-list initial-events)]) (process-event ev))
         (draw!)
+        ;; 必须用超时版非阻塞读取：阻塞版 read-event/raw 会在内部 sync 异步
+        ;; source，跑完 on-async-source 后仍继续等下一个终端输入。这样异步保存
+        ;; 完成并置 quit? 后，进程要等用户再按一次键才能从 read-event/raw 返回。
+        ;; 非阻塞读取最长 16ms 返回一次，async source 仍会即时执行回调，主循环
+        ;; 下一拍就能看到 quit? 并退出；无事件时不触发多余重绘。
         (let loop ()
           (cond
             [(q-quit? (unbox state-box)) (unbox state-box)]
             [else
-             (define-values (type data mods) (tui:read-event/raw))
+             (define-values (type data mods) (tui:read-event-noblock/raw))
              (define ev (tui-event->app type data mods))
-             (when ev (process-event ev))
-             (draw!)
+             (when ev
+               (process-event ev)
+               (draw!))
              (loop)])))))
    (lambda ()
      (stop-runtime runtime))))
