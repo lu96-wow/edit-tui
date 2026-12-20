@@ -262,7 +262,9 @@
 
 (define (docs-show-actions caps name)
   (if (and name (program-action-handler (caps-program caps) 'docs/show))
-      (list (action 'docs/show name))
+      ;; 标记 'follow：这是补全菜单选中候选的联动预览，不应被文档查询失败回退
+      ;; 拉回上一个候选的旧文档；是否覆盖显示仍由 docs 锁定状态决定。
+      (list (action 'docs/show name 'follow))
       '()))
 
 (define (open-completion! caps world ps vid did mode)

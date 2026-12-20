@@ -10,6 +10,8 @@
          "../edit-tui/core/ops/step.rkt"
          "../edit-tui/core/ops/surface.rkt"
          "../edit-tui/core/ops/runtime.rkt"
+         "../edit-tui/core/ops/action.rkt"
+         "../edit-tui/render/bridge.rkt"
          "../edit-tui/plugins/completion.rkt"
          "../edit-tui/plugins/docs.rkt"
          "../edit-tui/plugins/docs-model.rkt"
@@ -318,5 +320,119 @@
   (define docs-job (find-job fx3 'docs))
   (check-true (and docs-job #t))
   (check-equal? (list-ref docs-job 5) (list 'docs "return")))
+
+;;; ════════════════ 7. 补全联动文档：解锁后查询结果必须跟随候选，缺失文档不回退旧候选 ════════════════
+
+(let ()
+  (define-values (p w0)
+    (bootstrap #:initial-text "#lang racket\n(define (main xs)\n  (ma add1 xs))\n"
+               #:initial-name "follow.rkt"
+               #:initial-path "/tmp/completion-follow.rkt"
+               #:plugins (list workspace-plugin
+                               (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
+               #:screen (rect 0 0 60 20)))
+  (define c (make-caps p))
+  (define w1 (resize-step c w0))
+  (define-values (w2 _u1) (surface-set-point! c w1 editor-vid 2 5))
+
+  ;; 先让 docs 显示并锁定旧词 legacy。
+  (define-values (w-seed fx-seed)
+    (resolve-action-effects c w2 (list (list 'action 'docs/show "legacy"))))
+  (define seed-job (find-job fx-seed 'docs))
+  (check-true (and seed-job #t))
+  (define-values (w-seeded _u2)
+    (step c w-seed (list 'job-result (list-ref seed-job 2) 'docs
+                         (list "legacy" "── 文档 ──" "body legacy")
+                         (list 'docs "legacy"))))
+  (define-values (w10 _u3) (step c w-seeded (list 'key (key 'd 'ctrl))))
+  (define-values (w-locked _u4) (step c w10 (list 'key (key 'l))))
+  (check-true (docs-entry-locked?
+               (docs-current-entry (docs-sexpr->state (world-plugin-state w-locked 'docs)))))
+
+  ;; 锁定期间补全首屏查候选（结果被压入历史但不显示）。
+  (define-values (w-opened fx-opened) (step c w-locked (list 'key (key 'o 'ctrl))))
+  (define cs-opened (cstate-of w-opened))
+  (define selected (car (completion-state-candidates cs-opened)))
+  (define follow-job (find-job fx-opened 'docs))
+  (check-true (and follow-job #t))
+  (check-equal? (list-ref follow-job 5) (list 'docs selected))
+
+  ;; 结果到达前解锁：到达后必须显示新候选文档，而不是继续停在旧文档。
+  (define-values (w-cd _u5) (step c w-opened (list 'key (key 'd 'ctrl))))
+  (define-values (w-unlocked _u6) (step c w-cd (list 'key (key 'l))))
+  (define-values (w-done _u7)
+    (step c w-unlocked
+          (list 'job-result (list-ref follow-job 2) 'docs
+                (list selected "── 文档 ──" (format "body ~a" selected))
+                (list 'docs selected))))
+  (check-equal? (docs-state-name (docs-sexpr->state (world-plugin-state w-done 'docs)))
+                selected)
+
+  ;; 补全联动查询缺失文档：显示当前候选的缺失结果，不回退到旧候选文档。
+  (define-values (w-opened2 fx-opened2) (step c w-done (list 'key (key 'o 'ctrl))))
+  (define cs2 (cstate-of w-opened2))
+  (define selected2 (car (completion-state-candidates cs2)))
+  (define follow-job2 (find-job fx-opened2 'docs))
+  (check-true (and follow-job2 #t))
+  (define-values (w-missing _u8)
+    (step c w-opened2
+          (list 'job-result (list-ref follow-job2 2) 'docs
+                (list selected2 "── 文档 ──" "没有找到这个标识符的库文档。")
+                (list 'docs selected2))))
+  (define st-missing (docs-sexpr->state (world-plugin-state w-missing 'docs)))
+  (check-equal? (docs-state-name st-missing) selected2)
+  (check-true (and (member "没有找到这个标识符的库文档。" (docs-state-lines st-missing)) #t)))
+
+;;; ════════════════ 8. 滚动编辑区：popup 锚点离开视口时隐藏，回到视口恢复，不产生渲染错误 ════════════════
+
+(let ()
+  (define lines
+    (append (list "#lang racket")
+            (for/list ([i (in-range 210)])
+              (format "(define (f~a xs) (+ xs ~a))" i i))))
+  (define long-text (string-join lines "\n"))
+  (define-values (p w0)
+    (bootstrap #:initial-text long-text
+               #:initial-name "scroll.rkt"
+               #:initial-path "/tmp/completion-scroll.rkt"
+               #:plugins (list workspace-plugin
+                               (make-docs-plugin #:pane-id 'docs)
+                               (make-completion-plugin))
+               #:screen (rect 0 0 100 30)))
+  (define c (make-caps p))
+  (define-values (w1 _u0) (step c w0 (list 'resize 100 30)))
+  (define-values (w2 _u1) (surface-set-point! c w1 editor-vid 5 5))
+  (define-values (w3 _u2) (step c w2 (list 'key (key 'o 'ctrl))))
+  (define (overlays-of w)
+    (define-values (_w ovs) (run-plugin-overlays c w))
+    ovs)
+  (define rs (box empty-render-state))
+  (define (draw! w)
+    (define ovs (overlays-of w))
+    (define-values (rs* _r _s _scr _cold)
+      (world->render-frame w (unbox rs) ovs))
+    (set-box! rs rs*)
+    ovs)
+  (check-equal? (length (draw! w3)) 1)
+  ;; 多次向下滚动，直到补全锚点行移出视口。
+  (define w-out
+    (for/fold ([w w3]) ([i (in-range 3)])
+      (define-values (w* _fx) (step c w (list 'mouse 'scroll-down 10 40)))
+      (check-equal? (length (draw! w*)) (if (>= i 1) 0 1))
+      w*))
+  (check-true (completion-state-open? (world-plugin-state w-out 'completion)))
+  (check-false (completion-state-popup-rect (world-plugin-state w-out 'completion)))
+  (check-equal? (q-errors w-out) '())
+  ;; 滚回视口：popup 恢复。
+  (define w-back
+    (for/fold ([w w-out]) ([i (in-range 3)])
+      (define-values (w* _fx) (step c w (list 'mouse 'scroll-up 10 40)))
+      (draw! w*)
+      w*))
+  (check-true (completion-state-open? (world-plugin-state w-back 'completion)))
+  (check-true (and (completion-state-popup-rect (world-plugin-state w-back 'completion)) #t))
+  (check-equal? (length (overlays-of w-back)) 1)
+  (check-equal? (q-errors w-back) '()))
 
 (displayln "edit-tui-test/completion-parity.rkt: ok")

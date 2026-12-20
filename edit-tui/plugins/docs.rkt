@@ -241,65 +241,93 @@
 
 ;;; ════════════════ 查询（本地预览 + 提交 job） ════════════════
 
-(define (show-name caps world ps name #:force? [force? #f])
-  (define st (decode-ps ps))
+(define (show-name caps world ps name #:force? [force? #f] #:follow? [follow? #f])
+  (define st-raw (decode-ps ps))
   (cond
-    [(not st) (values world ps '())]
-    [(not (world-pane-visible? world (docs-state-pane-id st)))
-     (values world ps '())]
+    [(not st-raw) (values world ps '())]
     [else
-     (define-values (vid _focus-did _focus-text binding did text path mode ws open)
-       (focus-doc-info caps world))
-     ;; 翻译词 -> 原词：mirror 里的词先通过 doc-binding 映射回源词，
-     ;; 再直接用源文档做本地预览 / 异步查询。
-     (define source-name
-       (if binding
-           ((doc-binding-word->source binding) name)
-           name))
-     ;; 同一个名字已经有一个查询在跑：复用那个 request，不再重复提交
-     ;;（completion 的本地首屏和完整 job 经常先后请求同一个候选）。
-     (define same-name-in-flight?
-       (and (not force?)
-            (docs-state-request-id st)
-            (let ([cur-name (docs-state-name st)])
-              (and cur-name
-                   (string=? (format "~a" cur-name) (format "~a" source-name))))))
+     ;; 先按当前光标位置清理已离开括号范围的自动锁定，保证“状态栏显示已解锁”
+     ;; 与 docs/show 使用的锁定状态一致。
+     (define st0 (prune-auto-locks world st-raw))
+     (define ps0 (if (equal? st0 st-raw) ps (encode-ps st0)))
      (cond
-       [same-name-in-flight? (values world ps '())]
+       [(not (world-pane-visible? world (docs-state-pane-id st0)))
+        (values world ps0 '())]
        [else
-     (define cur (docs-current-entry st))
-     (define block-display?
-       (and (not force?) cur (docs-entry-locked? cur)))
-     (define same-name-content?
-       (and (not block-display?)
-            (let ([cur-name (docs-state-name st)])
-              (and cur-name
-                   (string=? (format "~a" cur-name) (format "~a" source-name))
-                   (not (equal? (docs-state-lines st) '("No docs yet")))))))
-     (define st1
-       (cond
-         [block-display? (docs-state-clear-pending st)]
-         [same-name-content? (docs-state-pending-silent st)]
-         [else
-          (docs-state-set-preview
-           st (local-preview-lines text source-name ws did mode))]))
-     (define-values (w-cursor fx-cursor)
-       (if (docs-state-pending-display? st1)
-           (reset-docs-cursor! caps world st1)
-           (values world '())))
-     (cond
-       [(not text)
-        (define st* (if block-display? st1 (docs-state-fail-query st1)))
-        (values w-cursor (encode-ps st*) fx-cursor)]
-       [else
-        (define payload (list source-name path did
-                              (q-doc-content-version world did)
-                              mode))
-        (define-values (w1 fx1 job)
-          (submit-job! caps w-cursor 'docs payload (list 'docs source-name)))
-        (values w1 (encode-ps (struct-copy docs-state st1
-                                           [request-id (job-id job)]))
-                (append fx-cursor fx1))])])]))
+        (define-values (vid _focus-did _focus-text binding did text path mode ws open)
+          (focus-doc-info caps world))
+        ;; 翻译词 -> 原词：mirror 里的词先通过 doc-binding 映射回源词，
+        ;; 再直接用源文档做本地预览 / 异步查询。
+        (define source-name
+          (if binding
+              ((doc-binding-word->source binding) name)
+              name))
+        (define source-name-string (format "~a" source-name))
+        ;; 同一个名字已经有一个查询在跑：复用那个 request，不再重复提交
+        ;;（completion 的本地首屏和完整 job 经常先后请求同一个候选）。
+        ;; 必须比较 in-flight request-name，而不是当前显示的 name；锁定/后台
+        ;; 查询期间两者可以不同。
+        (define req-name
+          (or (docs-state-request-name st0)
+              (and (docs-state-request-id st0) (docs-state-name st0))))
+        (define request-mode
+          (cond [force? 'manual]
+                [follow? 'follow]
+                [else 'auto]))
+        (define same-name-in-flight?
+          (and (not force?)
+               (docs-state-request-id st0)
+               req-name
+               (string=? (format "~a" req-name) source-name-string)))
+        (cond
+          [same-name-in-flight?
+           ;; 普通自动查询在途中升级为补全联动（例如刚打开菜单后候选未变）：
+           ;; 复用原 job，只把结果处理策略提升为 follow。
+           (define st-upgraded
+             (if (and follow? (eq? (docs-state-request-mode st0) 'auto))
+                 (struct-copy docs-state st0 [request-mode 'follow])
+                 st0))
+           (values world (if (eq? st-upgraded st0) ps0 (encode-ps st-upgraded)) '())]
+          [else
+           (define cur (docs-current-entry st0))
+           (define block-display?
+             (and (not force?) cur (docs-entry-locked? cur)))
+           (define same-name-content?
+             (and (not block-display?)
+                  (let ([cur-name (docs-state-name st0)])
+                    (and cur-name
+                         (string=? (format "~a" cur-name) source-name-string)
+                         (not (equal? (docs-state-lines st0) '("No docs yet")))))))
+           (define st1
+             (cond
+               [block-display? (docs-state-clear-pending st0)]
+               [same-name-content? (docs-state-pending-silent st0)]
+               [else
+                (docs-state-set-preview
+                 st0 (local-preview-lines text source-name ws did mode))]))
+           (define-values (w-cursor fx-cursor)
+             (if (docs-state-pending-display? st1)
+                 (reset-docs-cursor! caps world st1)
+                 (values world '())))
+           (cond
+             [(not text)
+              (define st* (if block-display? st1 (docs-state-fail-query st1)))
+              (values w-cursor (encode-ps st*) fx-cursor)]
+             [else
+              ;; 结果到达时再按当时的锁定状态决定是否显示；这里只记录本次查询
+              ;; 是否属于“自动联动”，避免查询期间解锁/加锁后仍按旧状态处理。
+              (define payload (list source-name path did
+                                    (q-doc-content-version world did)
+                                    mode))
+              (define-values (w1 fx1 job)
+                (submit-job! caps w-cursor 'docs payload (list 'docs source-name)))
+              (values w1
+                      (encode-ps
+                       (struct-copy docs-state st1
+                                    [request-id (job-id job)]
+                                    [request-name source-name-string]
+                                    [request-mode request-mode]))
+                      (append fx-cursor fx1))])])])]))
 
 ;;; ════════════════ 命令 ════════════════
 
@@ -381,6 +409,26 @@
 
 (define (finish-ps st) (encode-ps (docs-state-apply-pending-auto-lock st)))
 
+;; 查询失败/无文档：
+;;   · 手动或普通查询：保留旧显示内容（锁定语义不变）；
+;;   · 补全联动（follow）且当前未锁定：显示当前候选的失败结果，避免文档
+;;     面板停留在上一个候选的文档上（“解锁了也不跟随”）；
+;;   · 当前锁定：保持锁定条目，必要时恢复查询前的预览前内容。
+(define (handle-query-failure caps world st lines)
+  (define cur (docs-current-entry st))
+  (define mode (or (docs-state-request-mode st) 'auto))
+  (define locked-now? (and cur (docs-entry-locked? cur)))
+  (define follow-display?
+    (and (eq? mode 'follow) (not locked-now?)))
+  (cond
+    [locked-now?
+     (define st* (docs-state-fail-query st #f))
+     (values world (finish-ps st*) '())]
+    [follow-display?
+     (values world (encode-ps (docs-state-show-failure st lines)) '())]
+    [else
+     (values world (finish-ps (docs-state-fail-query st lines)) '())]))
+
 (define (handle-job caps world ps ev)
   (define kind (list-ref ev 2))
   (define result (list-ref ev 3))
@@ -392,15 +440,16 @@
     [(not (equal? (docs-state-request-id st) id)) (values world ps '())]
     [(or (job-error? result)
          (not (and (list? result) (andmap string? result))))
-     (define err-name (or (docs-state-name st) ""))
+     (define err-name (or (docs-state-request-name st)
+                          (docs-state-name st) ""))
      (define msg
        (if (job-error? result)
            (format "文档查询失败：~a" (job-error-message result))
            "文档查询失败：结果格式无效"))
      (define failure-lines (list err-name "── 文档 ──" msg))
-     (values world (finish-ps (docs-state-fail-query st failure-lines)) '())]
+     (handle-query-failure caps world st failure-lines)]
     [(docs-result-missing? result)
-     (values world (finish-ps (docs-state-fail-query st result)) '())]
+     (handle-query-failure caps world st result)]
     [else
      (define prev-lines
        (if (docs-state-pending-display? st)
@@ -410,10 +459,22 @@
        [(equal? result prev-lines)
         (values world (finish-ps (docs-state-restore-pending st)) '())]
        [else
-        (define display? (docs-state-pending-show-result? st))
+        ;; 自动联动查询按结果到达时的锁定状态决定是否切显示：
+        ;;   · 查询期间刚解锁 -> 结果应显示，不再永久留在旧文档上；
+        ;;   · 查询期间刚锁定 -> 结果只入队，并恢复锁定前显示。
+        (define mode (or (docs-state-request-mode st) 'auto))
+        (define respect-lock? (not (eq? mode 'manual)))
+        (define cur (docs-current-entry st))
+        (define display?
+          (or (not respect-lock?)
+              (not (and cur (docs-entry-locked? cur)))))
+        (define st-ready
+          (if (and (not display?) (docs-state-pending-display? st))
+              (docs-state-restore-pending st)
+              st))
         (define st*
           (docs-state-apply-pending-auto-lock
-           (docs-history-add st result display?)))
+           (docs-history-add st-ready result display?)))
         (define-values (w1 fx1)
           (if display?
               (reset-docs-cursor! caps world st*)
@@ -458,7 +519,14 @@
 ;;; ════════════════ action / plugin ════════════════
 
 (define (docs-owner-action caps world ps payload)
-  (show-name caps world ps payload))
+  ;; (docs/show name)          -> 普通查询（保留失败回退）
+  ;; (docs/show name 'follow)  -> 补全联动（未锁定时失败也跟随当前候选）
+  (cond
+    [(and (list? payload) (= (length payload) 2)
+          (eq? (cadr payload) 'follow))
+     (show-name caps world ps (car payload) #:follow? #t)]
+    [else
+     (show-name caps world ps payload)]))
 
 (define (make-docs-plugin #:pane-id [pane-id 'docs])
   ;; worker / shell 显式持有的文档缓存（xref / bluebox / HTML / man）；

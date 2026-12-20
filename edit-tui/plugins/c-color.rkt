@@ -59,22 +59,23 @@
   (values (cc:bracket-match-roles/lines bracket focus lines)
           text-version #f))
 
-(define (line-at lines ln)
-  (and (exact-nonnegative-integer? ln)
-       (< ln (length lines))
-       (list-ref lines ln)))
-
-(define (focus-word-suppress lines focus)
-  (and focus
-       (let ([line (line-at lines (car focus))])
-         (and line
-              (cc:focus-suppress-line (generic-word-color-line line) focus)))))
-
 (define (compute-track lines cs bstate suppress match-roles)
   (define syntax (list->vector (c-color-syntax-roles cs)))
   (define bracket (generic-bracket-state-bracket-roles bstate))
   (define word-lines (list->vector (generic-word-color-lines lines)))
   (cc:faces-track syntax word-lines bracket suppress match-roles))
+
+(define (dirty-face-rows lines syntax bracket suppress match-roles dirty)
+  (for/list ([ln (in-list dirty)]
+             #:when (and (< ln (length lines))
+                         (< ln (vector-length syntax))
+                         (< ln (vector-length bracket))))
+    (define line (list-ref lines ln))
+    (cons ln (vector->list
+              (cc:line->faces (vector-ref syntax ln)
+                              (generic-word-color-line line)
+                              (vector-ref bracket ln)
+                              suppress match-roles ln)))))
 
 (define (write-full-track! world did version lines cs bstate suppress match-roles)
   (define vid (first-view-id world did))
@@ -96,17 +97,7 @@
     [else
      (define syntax (list->vector (c-color-syntax-roles cs)))
      (define bracket (generic-bracket-state-bracket-roles bstate))
-     (define rows
-       (for/list ([ln (in-list dirty)]
-                  #:when (and (< ln (length lines))
-                              (< ln (vector-length syntax))
-                              (< ln (vector-length bracket))))
-         (define line (list-ref lines ln))
-         (cons ln (vector->list
-                   (cc:line->faces (vector-ref syntax ln)
-                                   (generic-word-color-line line)
-                                   (vector-ref bracket ln)
-                                   suppress match-roles ln)))))
+     (define rows (dirty-face-rows lines syntax bracket suppress match-roles dirty))
      (define-values (w1 accepted?)
        (world-set-view-face-lines!
         world vid rows
@@ -146,7 +137,7 @@
               (generic-bracket-open-lines lines)))
         (define-values (match-roles pairs-version pairs)
           (match-info bstate focus lines version old-entry))
-        (define suppress (focus-word-suppress lines focus))
+        (define suppress (cc:focus-word-suppress lines focus))
         (define-values (w1 accepted? post-version)
           (write-full-track! world did version lines cs bstate suppress match-roles))
         (define pairs-version*
@@ -253,7 +244,7 @@
      (define focus (cc:doc-focus-info world did))
      (define-values (match-roles pairs-version pairs)
        (match-info bstate focus lines version old-entry))
-     (define suppress (focus-word-suppress lines focus))
+     (define suppress (cc:focus-word-suppress lines focus))
      (define old-focus (and old-entry (c-entry-focus old-entry)))
      (define dirty*
        (cond
@@ -314,7 +305,7 @@
   (define bracket (generic-bracket-state-bracket-roles bstate))
   (define match-roles
     (cc:bracket-match-roles/lines bracket focus lines))
-  (define suppress (focus-word-suppress lines focus))
+  (define suppress (cc:focus-word-suppress lines focus))
   (define focus-lines (cc:focus-affected-lines suppress match-roles))
   (define n (length lines))
   (define cache* (list text-version cs bstate token focus-lines))
@@ -335,15 +326,7 @@
          ln))
      (define syntax (list->vector (c-color-syntax-roles cs)))
      (define pairs
-       (for/list ([ln (in-list changed-lines)]
-                  #:when (and (< ln (vector-length syntax))
-                              (< ln (vector-length bracket))))
-         (define line (list-ref lines ln))
-         (cons ln (vector->list
-                   (cc:line->faces (vector-ref syntax ln)
-                                   (generic-word-color-line line)
-                                   (vector-ref bracket ln)
-                                   suppress match-roles ln)))))
+       (dirty-face-rows lines syntax bracket suppress match-roles changed-lines))
      (cc:face-response token 'delta pairs cache*)]
     [else
      (cc:face-response

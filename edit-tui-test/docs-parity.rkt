@@ -304,4 +304,53 @@
   (check-false (member "(loading…)" lines4))
   (check-true (and (member "文档查询失败：boom" lines4) #t)))
 
+;;; ════════════════ 6. 解锁/加锁与 in-flight 文档查询状态一致 ════════════════
+
+(let ()
+  (define-values (p w0)
+    (bootstrap #:initial-text "#lang racket\n(map add1 xs)\n"
+               #:initial-name "lock-race.rkt"
+               #:initial-path "/tmp/docs-lock-race.rkt"
+               #:plugins (list (make-docs-plugin #:pane-id 'docs))
+               #:screen (rect 0 0 60 20)))
+  (define c (make-caps p))
+  (define w1 (resize-step c w0))
+  (define wA (query-with-result c w1 "A" (doc-lines "A")))
+  (check-equal? (docs-state-name (docs-state-of wA)) "A")
+
+  ;; 锁定 A 后发补全联动查询 B：查询进行中解锁，结果到达后应显示 B。
+  (define-values (w-cd _u0) (step c wA (list 'key (key 'd 'ctrl))))
+  (define-values (w-lock _u1) (step c w-cd (list 'key (key 'l))))
+  (check-true (docs-entry-locked? (docs-current-entry (docs-state-of w-lock))))
+  (define-values (w-req1 fx-req1)
+    (resolve-action-effects c w-lock (list (list 'action 'docs/show "B" 'follow))))
+  (define jb (find-docs-job fx-req1 "B"))
+  (check-true (and jb #t))
+  (check-equal? (docs-state-name (docs-state-of w-req1)) "A")
+  (check-equal? (docs-state-request-name (docs-state-of w-req1)) "B")
+  (define-values (w-cd2 _u2) (step c w-req1 (list 'key (key 'd 'ctrl))))
+  (define-values (w-unlock _u3) (step c w-cd2 (list 'key (key 'l))))
+  (check-false (docs-entry-locked? (docs-current-entry (docs-state-of w-unlock))))
+  (define-values (w-gotB _u4)
+    (step c w-unlock
+          (list 'job-result (list-ref jb 2) 'docs (doc-lines "B") (list 'docs "B"))))
+  (check-equal? (docs-state-name (docs-state-of w-gotB)) "B")
+  (check-equal? (docs-names w-gotB) '("A" "B"))
+
+  ;; 反向：查询进行中加锁，结果只入队并恢复锁定条目显示。
+  (define-values (w-req2 fx-req2)
+    (resolve-action-effects c w-gotB (list (list 'action 'docs/show "C" 'follow))))
+  (define jc (find-docs-job fx-req2 "C"))
+  (check-true (and jc #t))
+  (check-equal? (docs-state-name (docs-state-of w-req2)) "C") ; 预览 loading
+  (define-values (w-cd3 _u5) (step c w-req2 (list 'key (key 'd 'ctrl))))
+  (define-values (w-lock2 _u6) (step c w-cd3 (list 'key (key 'l))))
+  (check-true (docs-entry-locked? (docs-current-entry (docs-state-of w-lock2))))
+  (define-values (w-gotC _u7)
+    (step c w-lock2
+          (list 'job-result (list-ref jc 2) 'docs (doc-lines "C") (list 'docs "C"))))
+  (check-equal? (docs-state-name (docs-state-of w-gotC)) "B")
+  (check-true (docs-entry-locked? (docs-current-entry (docs-state-of w-gotC))))
+  (check-equal? (docs-names w-gotC) '("A" "B" "C")))
+
 (displayln "edit-tui-test/docs-parity.rkt: ok")

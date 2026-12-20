@@ -40,7 +40,7 @@
   #:transparent)
 
 (define (racket-doc? world did)
-  (cc:racket-text-doc? world did))
+  (cc:racket-doc? world did))
 
 (define (state-entry ps did) (cc:color-state-ref ps did))
 

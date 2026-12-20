@@ -7,6 +7,14 @@
 
 ;;; 纯显示逻辑：可视窗口滚动跟随选中项。
 
+;; 锚点不可见（cursor-pos = #f）时 popup-geometry/layout-popup 必须返回单个 #f，
+;; 不能因多值解构报错。
+(define-values (gr gw gh) (popup-geometry (list "a" "b") (rect 0 0 20 5) #f))
+(check-false gr)
+(check-false gw)
+(check-false gh)
+(check-false (layout-popup (list "a" "b") 0 (rect 0 0 20 5) #f))
+
 (define (check-window count index height start expect-start expect-end)
   (define-values (s e) (visible-window count index height start))
   (check-equal? (list s e) (list expect-start expect-end)))

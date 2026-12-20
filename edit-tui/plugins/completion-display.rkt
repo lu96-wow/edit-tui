@@ -44,10 +44,11 @@
 ;; candidates : (listof string)
 ;; content-rect : 编辑区 content rect
 ;; cursor-pos : (cons row col)，光标在 content-rect 内的相对位置
-;; -> #f | (values outer-rect inner-width inner-height)
+;; -> (values outer-rect inner-width inner-height) | (values #f #f #f)
 (define (popup-geometry candidates content-rect cursor-pos)
   (cond
-    [(or (not content-rect) (not cursor-pos) (null? candidates)) #f]
+    [(or (not content-rect) (not cursor-pos) (null? candidates))
+     (values #f #f #f)]
     [else
      (define max-w
        (for/fold ([m 1]) ([x (in-list candidates)])
@@ -70,7 +71,7 @@
      (define cap (if use-below? below-cap above-cap))
      (define inner-h (min desired cap))
      (cond
-       [(<= inner-h 0) #f]
+       [(<= inner-h 0) (values #f #f #f)]
        [else
         (define outer-h (+ inner-h 2))
         (define x (max (rect-x content-rect)
@@ -101,6 +102,7 @@
      (values start (min count (+ start h)))]))
 
 ;; 组合几何 + 可视窗口 + 行渲染；不修改任何外部状态。
+;; 光标/补全锚点不可见（例如编辑区滚动出视口）时返回 #f，由调用方隐藏 popup。
 (define (layout-popup candidates index content-rect cursor-pos
                       [scroll-start 0])
   (define-values (r inner-w inner-h)

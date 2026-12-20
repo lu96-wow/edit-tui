@@ -8,8 +8,12 @@
 ;;; 历史队列（从旧到新）。导航只改 index，不会重排 entries；新文档永远追加到
 ;;; 队尾，超过上限从队首淘汰未锁定的条目。锁定条目不会被淘汰。
 ;;;
-;;; pending-* 用于查询失败回退：开始查询时先显示本地预览，如果最终查询失败，
-;;; 且之前有文档内容，就恢复之前的显示。
+;;; 查询状态与显示状态分开：
+;;;   · name/lines/faces = 当前显示；request-id/request-name/request-mode = 当前异步请求；
+;;;   · 锁定只约束自动/补全联动结果，且是否显示在结果到达时按当时锁定状态判断；
+;;;   · request-mode：'manual（强制查询）/ 'auto（普通查询）/ 'follow（补全联动）；
+;;;   · pending-* 用于查询失败回退：开始查询时先显示本地预览，如果最终查询失败，
+;;;     且之前有文档内容，就恢复之前的显示（补全联动失败则直接跟随当前候选）。
 
 (provide (struct-out docs-entry)
          (struct-out docs-auto-lock)
@@ -27,6 +31,7 @@
          docs-history-toggle-lock
          docs-state-set-preview
          docs-state-fail-query
+         docs-state-show-failure
          docs-state-restore-pending
          docs-state-pending-silent
          docs-state-clear-pending
@@ -60,11 +65,13 @@
    lines
    faces
    request-id
+   request-name   ; 当前 in-flight docs job 查询的名字 | #f
+   request-mode   ; 'manual（强制）/ 'auto（普通查询）/ 'follow（补全联动）| #f
    name
    entries        ; (listof docs-entry)，旧 -> 新
    index          ; 当前条目下标 | #f
    pending-display? ; 查询开始时是否覆盖了当前显示（预览）
-   pending-show-result? ; 查询成功后是否切换显示（锁定时为 #f）
+   pending-show-result? ; 查询开始时是否允许切换显示（结果到达时仍会重新检查锁定）
    pending-prev-lines
    pending-prev-faces
    pending-prev-name
@@ -77,6 +84,8 @@
   (docs-state pane-id
               (list "No docs yet")
               (list 'docs-dim)
+              #f
+              #f
               #f
               #f
               '()
@@ -157,6 +166,25 @@
                [pending-prev-faces #f]
                [pending-prev-name #f]))
 
+;; 补全联动查询失败/无文档时：直接显示该候选的失败结果，不把旧候选文档当作
+;; “查询成功”继续显示（锁定状态由调用方先判断）。
+(define (docs-state-show-failure ps lines)
+  (define faces (docs-faces lines))
+  (define name (and (pair? lines) (car lines)))
+  (struct-copy docs-state ps
+               [lines lines]
+               [faces faces]
+               [name name]
+               [content-rev (bump-if-lines-changed ps lines faces name)]
+               [request-id #f]
+               [request-name #f]
+               [request-mode #f]
+               [pending-display? #f]
+               [pending-show-result? #f]
+               [pending-prev-lines #f]
+               [pending-prev-faces #f]
+               [pending-prev-name #f]))
+
 (define (docs-state-set-preview ps lines)
   (define faces (docs-faces lines))
   (define name (and (pair? lines) (car lines)))
@@ -184,6 +212,8 @@
                [content-rev (bump-if-lines-changed ps lines faces name)]
                [index i]
                [request-id #f]
+               [request-name #f]
+               [request-mode #f]
                [pending-display? #f]
                [pending-show-result? #f]
                [pending-prev-lines #f]
@@ -238,7 +268,10 @@
                  [entries es]
                  [index new-index]
                  [request-id #f]
+                 [request-name #f]
+                 [request-mode #f]
                  [pending-display? #f]
+                 [pending-show-result? #f]
                  [pending-prev-lines #f]
                  [pending-prev-faces #f]
                  [pending-prev-name #f]))
@@ -304,6 +337,8 @@
     [locked-display?
      (struct-copy docs-state ps
                   [request-id #f]
+                  [request-name #f]
+                  [request-mode #f]
                   [pending-display? #f]
                   [pending-show-result? #f]
                   [pending-prev-lines #f]
@@ -319,6 +354,8 @@
                   [name name]
                   [content-rev (bump-if-lines-changed ps lines faces name)]
                   [request-id #f]
+                  [request-name #f]
+                  [request-mode #f]
                   [pending-display? #f]
                   [pending-show-result? #f]
                   [pending-prev-lines #f]
@@ -334,6 +371,8 @@
                   [name name]
                   [content-rev (bump-if-lines-changed ps lines faces name)]
                   [request-id #f]
+                  [request-name #f]
+                  [request-mode #f]
                   [pending-display? #f]
                   [pending-show-result? #f]
                   [pending-prev-lines #f]
@@ -343,6 +382,8 @@
      (define cleared
        (struct-copy docs-state ps
                     [request-id #f]
+                    [request-name #f]
+                    [request-mode #f]
                     [pending-display? #f]
                     [pending-show-result? #f]
                     [pending-prev-lines #f]
@@ -375,6 +416,8 @@
                   [name name]
                   [content-rev (bump-if-lines-changed ps lines faces name)]
                   [request-id #f]
+                  [request-name #f]
+                  [request-mode #f]
                   [pending-display? #f]
                   [pending-show-result? #f]
                   [pending-prev-lines #f]
@@ -383,6 +426,8 @@
     [else
      (struct-copy docs-state ps
                   [request-id #f]
+                  [request-name #f]
+                  [request-mode #f]
                   [pending-display? #f]
                   [pending-show-result? #f]
                   [pending-prev-lines #f]
@@ -524,6 +569,8 @@
         (docs-state-lines ps)
         (docs-state-faces ps)
         (docs-state-request-id ps)
+        (docs-state-request-name ps)
+        (docs-state-request-mode ps)
         (docs-state-name ps)
         (for/list ([e (in-list (docs-state-entries ps))]) (entry->sexpr e))
         (docs-state-index ps)
@@ -536,24 +583,50 @@
         (docs-state-content-rev ps)
         (docs-state-synced-rev ps)))
 
+;; 兼容旧的 16 项 docs-state（没有 request-name / request-mode）。
 (define (docs-sexpr->state x)
-  (if (and (list? x) (= (length x) 16) (eq? (car x) 'docs-state))
-      (let ([entries-data (list-ref x 6)])
-        (docs-state (list-ref x 1)
-                    (let ([v (list-ref x 2)]) (if (list? v) v '()))
-                    (let ([v (list-ref x 3)]) (if (list? v) v '()))
-                    (list-ref x 4)
-                    (list-ref x 5)
-                    (if (list? entries-data)
-                        (filter values (map sexpr->entry entries-data))
-                        '())
-                    (list-ref x 7)
-                    (and (list-ref x 8) #t)
-                    (and (list-ref x 9) #t)
-                    (list-ref x 10)
-                    (list-ref x 11)
-                    (list-ref x 12)
-                    (sexpr->auto-lock (list-ref x 13))
-                    (let ([v (list-ref x 14)]) (if (exact-nonnegative-integer? v) v 0))
-                    (let ([v (list-ref x 15)]) (if (integer? v) v -1))))
-      #f))
+  (cond
+    [(and (list? x) (= (length x) 18) (eq? (car x) 'docs-state))
+     (docs-state (list-ref x 1)
+                 (let ([v (list-ref x 2)]) (if (list? v) v '()))
+                 (let ([v (list-ref x 3)]) (if (list? v) v '()))
+                 (list-ref x 4)
+                 (list-ref x 5)
+                 (let ([v (list-ref x 6)])
+                   (if (memq v '(manual auto follow)) v (and v 'auto)))
+                 (list-ref x 7)
+                 (let ([v (list-ref x 8)])
+                   (if (list? v) (filter values (map sexpr->entry v)) '()))
+                 (list-ref x 9)
+                 (and (list-ref x 10) #t)
+                 (and (list-ref x 11) #t)
+                 (list-ref x 12)
+                 (list-ref x 13)
+                 (list-ref x 14)
+                 (sexpr->auto-lock (list-ref x 15))
+                 (let ([v (list-ref x 16)]) (if (exact-nonnegative-integer? v) v 0))
+                 (let ([v (list-ref x 17)]) (if (integer? v) v -1)))]
+    [(and (list? x) (= (length x) 16) (eq? (car x) 'docs-state))
+     (let ([req (list-ref x 4)]
+           [name (list-ref x 5)]
+           [entries-data (list-ref x 6)])
+       (docs-state (list-ref x 1)
+                   (let ([v (list-ref x 2)]) (if (list? v) v '()))
+                   (let ([v (list-ref x 3)]) (if (list? v) v '()))
+                   req
+                   (and req name)
+                   (and req 'auto)
+                   name
+                   (if (list? entries-data)
+                       (filter values (map sexpr->entry entries-data))
+                       '())
+                   (list-ref x 7)
+                   (and (list-ref x 8) #t)
+                   (and (list-ref x 9) #t)
+                   (list-ref x 10)
+                   (list-ref x 11)
+                   (list-ref x 12)
+                   (sexpr->auto-lock (list-ref x 13))
+                   (let ([v (list-ref x 14)]) (if (exact-nonnegative-integer? v) v 0))
+                   (let ([v (list-ref x 15)]) (if (integer? v) v -1))))]
+    [else #f]))
