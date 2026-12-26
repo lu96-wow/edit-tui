@@ -1,4 +1,4 @@
-#lang infoq
+#lang info
 
 ;; edit-tui Racket package (multi-collection)
 ;;
