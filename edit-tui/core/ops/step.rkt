@@ -60,6 +60,30 @@
                            (doc-with-face-key d1 key))))
      (world-with-store w st*)]))
 
+;; 拖动指针编码：单条缝沿用旧的扁平形状；交点同时拖多条缝时存字段列表。
+(define (drag->fields d)
+  (list (drag-split-id d) (drag-axis d) (drag-start-row d) (drag-start-col d)
+        (drag-start-ratio d) (drag-start-left d) (drag-fixed-side d)))
+
+(define (fields->drag f)
+  (drag (list-ref f 0) (list-ref f 1) (list-ref f 2) (list-ref f 3)
+        (list-ref f 4) (list-ref f 5) (list-ref f 6)))
+
+(define (drag-pointer ds)
+  (cond
+    [(null? ds) #f]
+    [(null? (cdr ds))
+     (apply list 'drag (drag->fields (car ds)))]
+    [else
+     (list 'drag #t (map drag->fields ds))]))
+
+(define (pointer-drags ptr)
+  (cond
+    [(and (= (length ptr) 3) (eq? (cadr ptr) #t) (list? (caddr ptr)))
+     (map fields->drag (caddr ptr))]
+    [else
+     (list (apply drag (cdr ptr)))]))
+
 (define (step-event caps w ev)
   ;; flash 只在下一次按键事件开始时清除；异步 job/io/timer 结果不应清掉刚产生的提示。
   (define w0-raw
@@ -151,22 +175,25 @@
                              #f))
              (cond
                [seam
-                (define d (layout-seam-drag-start
-                           l area row col
-                           #:config (frame-layout-config fr)
-                           #:seam seam
-                           #:solution (hit-solution h)))
+                ;; 交点可能同时落在横向和纵向两条缝上：全部记下，move 时一起拖。
+                (define solution (hit-solution h))
+                (define seams-at
+                  (filter (λ (s) (rect-contains? (seam-rect s) col row))
+                          (layout-solution-seams solution)))
+                (define ds
+                  (filter values
+                          (for/list ([s (in-list (if (null? seams-at)
+                                                     (list seam)
+                                                     seams-at))])
+                            (layout-seam-drag-start
+                             l area row col
+                             #:config (frame-layout-config fr)
+                             #:seam s
+                             #:solution solution))))
                 (cond
-                  [(not d) (values w-base '())]
+                  [(null? ds) (values w-base '())]
                   [else
-                   (values (set-pointer
-                            w-base
-                            (list 'drag
-                                  (drag-split-id d) (drag-axis d)
-                                  (drag-start-row d) (drag-start-col d)
-                                  (drag-start-ratio d) (drag-start-left d)
-                                  (drag-fixed-side d)))
-                           '())])]
+                   (values (set-pointer w-base (drag-pointer ds)) '())])]
                [else
                 (define pid (hit-pane-id h))
                 (define p (and pid (layout-pane l pid)))
@@ -205,13 +232,13 @@
            (define ptr (session-pointer sess))
            (cond
              [(and (list? ptr) (eq? (car ptr) 'drag))
-              (define d (drag (list-ref ptr 1) (list-ref ptr 2)
-                              (list-ref ptr 3) (list-ref ptr 4)
-                              (list-ref ptr 5) (list-ref ptr 6)
-                              (list-ref ptr 7)))
               (define-values (l* ok?)
-                (layout-seam-drag-move l area d row col
-                                       #:config (frame-layout-config fr)))
+                (for/fold ([cur l] [moved? #f])
+                          ([d (in-list (pointer-drags ptr))])
+                  (define-values (l1 ok1?)
+                    (layout-seam-drag-move cur area d row col
+                                           #:config (frame-layout-config fr)))
+                  (values l1 (or moved? ok1?))))
               (values (if ok?
                           (world-with-frame w0 (frame-set-layout fr l*))
                           w0)
